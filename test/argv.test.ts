@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
-import { explainAuthFailure, parseGrokOutput } from "../src/parse.js";
+import { describeAuthFile, explainAuthFailure, parseGrokOutput } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -191,6 +191,17 @@ test("unreadable legacy auth.json is not reported as a missing mount", () => {
   assert.doesNotMatch(hint, /No \/root\/\.grok\/auth\.json/);
   const missing = explainAuthFailure("You are not authenticated.", false, "/root/.grok/auth.json");
   assert.match(missing, /Mount/);
+  const present = explainAuthFailure("You are not authenticated.", true, "/root/.grok/auth.json");
+  assert.match(present, /普通终端/);
+  const dir = mkdtempSync(path.join(tmpdir(), "auth-shape-"));
+  const file = path.join(dir, "auth.json");
+  writeFileSync(file, JSON.stringify({ access_token: "secret-token", nested: { refresh_token: "x" } }));
+  const shape = describeAuthFile(file);
+  assert.equal(shape.exists, true);
+  assert.deepEqual(shape.keys, ["access_token", "nested"]);
+  assert.equal(shape.valueTypes?.access_token, "string:12");
+  assert.equal(shape.valueTypes?.nested, "object:refresh_token");
+  assert.equal(JSON.stringify(shape).includes("secret-token"), false);
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {

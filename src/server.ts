@@ -8,7 +8,7 @@ import {
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, looksUnauthenticated } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, looksUnauthenticated } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -335,10 +335,22 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       const annotated = annotateAuth(call);
       const unauth = looksUnauthenticated(`${call.stdout}\n${call.stderr}`);
       const ok = call.ok && !unauth;
+      const home = (process.env.GROK_HOME ?? "").trim() || "/root/.grok";
+      const stderrTail = call.stderr
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => /warn|error|auth|login|credential/i.test(line))
+        .slice(-12);
       return asText(
         callPayload(
           { ...annotated, ok, text: annotated.text || call.stdout.trim() },
-          { unauthenticated: unauth, hint: unauth ? authHint(call.stderr) : CALL_HINT },
+          {
+            unauthenticated: unauth,
+            hint: unauth ? authHint(call.stderr) : CALL_HINT,
+            ...(unauth
+              ? { authFile: describeAuthFile(`${home}/auth.json`), stderrTail }
+              : {}),
+          },
         ),
         !ok,
       );

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import type { OutputFormat } from "./config.js";
 
 export interface ParsedGrokOutput {
@@ -161,9 +162,49 @@ export function explainAuthFailure(stderr: string, authFileExists: boolean, auth
     );
   }
   return (
-    `Found ${authPath}, but grok still reports it is not authenticated. On the host run \`grok whoami\`. ` +
-    "If the host is logged in and the container is not, rebuild the image so its grok matches the host CLI, then restart. " +
-    "Do not pass an empty XAI_API_KEY." +
+    `容器里已经有 ${authPath}，但 grok 仍报未登录。不要在 TUI 对话框里输入 whoami，那只是 Linux 用户名。` +
+    "在宿主机普通终端执行 `grok whoami --format json` 和 `grok --version`。若 isAuthenticated 为 false，说明 auth.json 里没有可用令牌，在同一终端执行 `grok login` 后再 `docker restart`。不要传空的 XAI_API_KEY。" +
     extra
   );
+}
+
+/** Shape only. Never returns token strings. */
+export function describeAuthFile(authPath: string): {
+  path: string;
+  exists: boolean;
+  bytes?: number;
+  topType?: string;
+  keys?: string[];
+  valueTypes?: Record<string, string>;
+} {
+  if (!existsSync(authPath)) return { path: authPath, exists: false };
+  const raw = readFileSync(authPath);
+  const report: {
+    path: string;
+    exists: boolean;
+    bytes: number;
+    topType?: string;
+    keys?: string[];
+    valueTypes?: Record<string, string>;
+  } = { path: authPath, exists: true, bytes: raw.length };
+  try {
+    const parsed = JSON.parse(raw.toString("utf8")) as unknown;
+    report.topType = Array.isArray(parsed) ? "array" : parsed === null ? "null" : typeof parsed;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const obj = parsed as Record<string, unknown>;
+      report.keys = Object.keys(obj).slice(0, 40);
+      report.valueTypes = {};
+      for (const key of report.keys) {
+        const value = obj[key];
+        if (Array.isArray(value)) report.valueTypes[key] = `array:${value.length}`;
+        else if (value && typeof value === "object") {
+          report.valueTypes[key] = `object:${Object.keys(value as object).slice(0, 12).join(",")}`;
+        } else if (typeof value === "string") report.valueTypes[key] = `string:${value.length}`;
+        else report.valueTypes[key] = typeof value;
+      }
+    }
+  } catch {
+    report.topType = "unreadable";
+  }
+  return report;
 }
