@@ -26,3 +26,12 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/grok-cli-mcp:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/grok-cli-mcp:${{ github.sha }}
+
+      - name: Update Docker Hub description
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ secrets.DOCKERHUB_USERNAME }}/grok-cli-mcp
+          readme-filepath: ./README.md
+          short-description: "Grok CLI MCP server (Docker). Wrap official Grok CLI as MCP for Claude/Cursor/Antigravity."
