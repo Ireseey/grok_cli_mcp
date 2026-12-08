@@ -181,6 +181,8 @@ Available models:
 
 之前报 `Couldn't set model 'grok-4.7': unknown model id`，是那次进程还没用这份 grok.com 目录，冻在二进制自带的 `grok-4.6` / `grok-4.5` 上。登录之后不要再改成 `grok-4.6`。没写 `model` 时 `-m` 就是 `grok-4.7`。`(high)` 仍是 `--effort high`。
 
+会话文件里对得上的是 `summary.json` 的 `current_model_id`、`updates.jsonl` 的 `modelId`、`events.jsonl` 的 `model_id`，都是 `grok-4.7`。`system_prompt_label` 是 `Grok 4.7`。`chat_history.jsonl` 里 assistant 记录的 `model_id` 会写成 `grok-4.7-build`，那是服务端回执，不是 `grok models` 的 id，不要传给 `-m`。可选的快档是 `grok-4.7-build-fast`。`model` 和 `currentModelId` 这两个键没有。
+
 这份目录写在当时那个 `GROK_HOME` 的 `models_cache.json`。宿主机 TUI 若开在 `~`，缓存在 `~/.grok`，容器读的是挂载目录。在挂载目录上再列一次，容器下次才能看到同一份：
 
 ```bash
@@ -328,7 +330,7 @@ bwrap: Creating new namespace failed: Operation not permitted
 
 重建容器之后，如果对话里说「没有接入 grok MCP」，看 `docker logs`。有 `http ready` 就是进程在，客户端要重新连 `http://127.0.0.1:8080/mcp`。那不是服务器把工具卸掉了。
 
-统一版右下角的 **Grok 4.7** 对应 `-m grok-4.7`。稳定版 `1.0.106` 不是：底栏可以写 Grok 4.7，但 `grok models` 没有这个 id，`-m grok-4.7` 会 `unknown model id`。能用的 id 是 `grok-4.6`。见「稳定版登录」。
+统一版和稳定版登录 grok.com 之后，右下角的 **Grok 4.7** 都对应 `-m grok-4.7`。见「稳定版登录」。
 
 `-e GROK_MCP_PERMISSION_CEILING=read-only` 可以不写。写了的话，不传 `permission_mode` 就是只读；`default`、`acceptEdits`、`auto`、`dontAsk`、`bypassPermissions`、`plan`、`always-approve` 都比上限松，会直接报错；`sandbox` 这时只能是 `strict` 或 `read-only`。删掉这一行之后上限是镜像默认 `default`，这些更松的模式就不再被拒绝。想让 Grok 改文件，就删掉它并重建容器。挂载不用跟着改。
 
@@ -382,7 +384,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 3. `grok_resume`：用上一次返回的 `sessionId` 恢复指定会话。
 4. `grok_review`：审查这个 `cwd` 的 git diff。固定 `--sandbox read-only` 和 `--permission-mode dontAsk`，即使上限更松也不改文件。
 5. `grok_sessions`：看这个 `cwd` 的历史会话。`all: true` 才列全部目录。
-6. `grok_models`：检查登录和 CLI 认识的模型列表。稳定版星号是 `grok-4.6`。legacy 没传 `model` 时 `-m grok-4.6`、`--effort high`。统一版仍是 `grok-4.7`。
+6. `grok_models`：检查登录和 CLI 认识的模型列表。登录 grok.com 之后星号是 `grok-4.7`。没传 `model` 时 `-m grok-4.7`、`--effort high`。
 7. `grok_usage`：看当前这只二进制的订阅用量。`GROK_MCP_CLI=legacy` 时才是 SuperGrok。
 
 可以在话里指定的参数：
