@@ -11,6 +11,7 @@
 - [这次登录和额度](#这次登录和额度)
 - [未登录](#未登录)
 - [和 CLI 的对应关系](#和-cli-的对应关系)
+- [effort 是怎么传的](#effort-是怎么传的)
 - [工具](#工具)
 - [在反重力里怎么用](#在反重力里怎么用)
 - [工作区](#工作区)
@@ -41,7 +42,7 @@ docker run -d --name GrokMCP \
 - `-v "$HOME/.grok:/root/.grok"` 是登录目录。容器里的路径必须是 `/root/.grok`。
 - 第二个 `-v` 是要让 Grok 读写的仓库。一个父目录里放多个项目时，见 [工作区](#工作区)。不用为每个项目改这条命令。
 - **不要**加 `-e XAI_API_KEY`，也不要在 Compose 里写 `XAI_API_KEY: ${XAI_API_KEY}`。空字符串会盖掉挂载的登录。
-- `read-only` 是权限上限：只读沙箱。更松的模式会被拒绝。
+- `-e GROK_MCP_PERMISSION_CEILING=read-only` **可以删**。删掉之后用镜像默认 `default`：不强制 `--sandbox read-only`，也允许更松的 `permission_mode`。留着它，是为了让 Grok 不能改文件；默认 Docker 里 `bwrap` 建不了 namespace，只读调用会失败或（新镜像）退化成工具许可。见 [只读和 bwrap](#只读和-bwrap)。挂载不用为了删这一行而改。
 
 stdio（本机直接起，不经过 HTTP）：
 
@@ -94,7 +95,7 @@ docker exec GrokMCP /usr/local/bin/grok --version
 | --- | --- |
 | 和容器里的 `grok` 一样吗 | 一样。MCP 每次工具调用就是无头跑 `/usr/local/bin/grok`。模型、effort、权限、沙箱、会话 id 都是同一套旗标。 |
 | 和宿主机 `grok 1.0.106` 一样吗 | 不一样。宿主机那只公开版没有 `[unified]`。它的 `grok login` 写进 `auth.json` 的 OIDC 槽，统一版 `whoami` 不认。 |
-| 工作方式和 TUI 一致吗 | 同一套 harness：Grok Build 2，底下是 Cursor 的 agent，不是旧的 1.x 提示词 CLI。MCP 没有对话框，一次工具调用是一轮 `-p`。当前容器上限是 `read-only`，Grok 不能改文件；方案由它出，改文件由反重力做。 |
+| 工作方式和 TUI 一致吗 | 同一套 harness：Grok Build 2，底下是 Cursor 的 agent，不是旧的 1.x 提示词 CLI。MCP 没有对话框，一次工具调用是一轮 `-p`。示例命令写了 `read-only` 时，Grok 不能改文件。删掉那一行后上限是镜像默认 `default`，它可以改 `/workspace`。 |
 | 买了 Grok Pro，CLI 和 Cursor 额度独立吗 | 不按「CLI / 编辑器」拆成两份。看下面的套餐，不要按商品名猜。 |
 
 官方额度（2026-12，以文档为准）：
@@ -201,7 +202,28 @@ bwrap: Creating new namespace failed: Operation not permitted
 
 右下角的 **Grok 4.7** 是模型 id `grok-4.7`，**(high)** 是 effort。`grok models` 里带星号的 default 可以是另一个 id，本服务没传 `model` 时仍然用 `grok-4.7`。
 
-当前这只容器的上限是 `read-only`。不传 `permission_mode` 就是只读。`default`、`acceptEdits`、`auto`、`dontAsk`、`bypassPermissions`、`plan`、`always-approve` 都比上限松，会直接报错，不会悄悄放宽。`sandbox` 只能是 `strict` 或 `read-only`；`workspace`、`enabled`、`disabled` 同样被拒。想让 Grok 自己改文件，要另外把上限调高并重建容器，这份说明不改现有的 `docker run`。
+`-e GROK_MCP_PERMISSION_CEILING=read-only` 可以不写。写了的话，不传 `permission_mode` 就是只读；`default`、`acceptEdits`、`auto`、`dontAsk`、`bypassPermissions`、`plan`、`always-approve` 都比上限松，会直接报错；`sandbox` 这时只能是 `strict` 或 `read-only`。删掉这一行之后上限是镜像默认 `default`，这些更松的模式就不再被拒绝。想让 Grok 改文件，就删掉它并重建容器。挂载不用跟着改。
+
+## effort 是怎么传的
+
+MCP 没传 `effort` 时固定 `--effort high`（`GROK_MCP_DEFAULT_EFFORT`）。传了 `xhigh` 就原样变成 `--effort xhigh`。实现就这一段：`buildHeadlessArgs` 永远在 argv 里放 `--effort` 和那个名字，不会因为模型是 4.7 而省略。`--effort` 是 CLI 的 `--reasoning-effort` 别名。CLI 认的名字是 `none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。
+
+真正生效不由 MCP 决定。CLI 用这个登录账号的模型目录判断该模型有没有可选档。没有的话，它打印下面这句并丢掉旗标，请求继续跑，用账号被固定的那一档。这不是 MCP 漏传。返回文本里如果出现这句，MCP 会附上同一段说明。
+
+```text
+Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
+```
+
+| 档 | 谁能选 | 含义 |
+| --- | --- | --- |
+| `low` `medium` `high` `xhigh` | API，以及 Grok Build Premium 或旧的 Pro 及以上。4.7 的菜单就是这四档，默认 `high` | 想得更久。`xhigh` 是 4.6 及以后才有的最高档 |
+| 固定 `medium` | Plus，以及旧的 Grok Build Start | 文档写明不能改 effort，也不能开 Fast。目录不给档位，CLI 就说 has no effort levels |
+| `none` | 只有 `grok-4.3` | 4.7 不能关推理，传 `none` 会被拒绝或忽略 |
+| `minimal` `max` | CLI 枚举里有 | 4.7 的目录通常没有。不要当成比 `xhigh` 更高 |
+
+容器里这次登录是 Cursor / Grok Build 账号。网页上的 SuperGrok 不自动给这份 CLI 换档。要确认，在容器里看 `grok models` 的星号，并在 TUI 里用 `/effort`：没有菜单就是套餐锁了，不是模型 id 写错。
+
+2026-12-08 没有 `grok-4.8`。`grok-4.7` 就是当前旗舰，所以默认模型继续钉它，而不是每次调用先跑 `grok models` 去猜“最新”。星号以前会落在 `grok-4.6` 或字面 `default`。
 
 ## 工具
 
@@ -222,7 +244,7 @@ bwrap: Creating new namespace failed: Operation not permitted
 
 ## 在反重力里怎么用
 
-反重力连上这个 MCP 之后，直接用自然语言点名工具和参数。下面的说法可以原样说。当前容器上限是只读：别要求 `auto`、`yolo`、`acceptEdits`，那些调用会失败。
+反重力连上这个 MCP 之后，直接用自然语言点名工具和参数。下面的说法可以原样说。`docker run` 里如果还留着 `GROK_MCP_PERMISSION_CEILING=read-only`，不要要求 `auto`、`yolo`、`acceptEdits`，那些调用会被上限拒绝。删掉这一行之后，这些模式不再被拒绝，Grok 可以改挂载里的文件。
 
 六个工具：
 
@@ -238,11 +260,11 @@ bwrap: Creating new namespace failed: Operation not permitted
 | 参数 | 怎么说 |
 | --- | --- |
 | `model` | 默认 `grok-4.7`。要换才写，例如 `grok-4.6`。 |
-| `effort` | `none` `minimal` `low` `medium` `high`（默认）`xhigh` `max`。架构和难查的 bug 可以要求 `xhigh` 或 `max`。这不受只读上限限制。 |
-| `permission_mode` | 这只容器只要不传，或明确写 `read-only`。更松的名字（`default`、`acceptEdits`、`auto` / `auto-review`、`dontAsk`、`bypassPermissions`、`plan`、`always-approve` / `yolo`）CLI 认，但会被上限拒绝。 |
-| `sandbox` | 这只容器只能 `strict` 或 `read-only`。 |
+| `effort` | `none` `minimal` `low` `medium` `high`（默认）`xhigh` `max`。架构和难查的 bug 可以要求 `xhigh`。账号目录没有档位时 CLI 会忽略，请求仍会完成，见 [effort 是怎么传的](#effort-是怎么传的)。这不受权限上限限制。 |
+| `permission_mode` | 不传时：上限是 `read-only` 就只读；上限是 `default`（删掉那一行）就沿用 CLI 配置，通常能改文件。显式写 `read-only` 仍然只读。更松的名字（`default`、`acceptEdits`、`auto` / `auto-review`、`dontAsk`、`bypassPermissions`、`plan`、`always-approve` / `yolo`）只有在上限不低于它们时才放行。 |
+| `sandbox` | `strict` `read-only` `workspace` `enabled` `disabled`。上限是 `read-only` 时后三个会被拒绝。删掉上限那一行之后，这些值不再因为上限被拒。默认 Docker 建不了 bwrap namespace 时，`--sandbox` 会被略过（`sandboxEnforced=false`）。 |
 | `cwd` | 容器内路径，通常是 `/workspace/项目名`。不要写宿主机路径，也不要写反重力窗口里显示的路径。见 [工作区](#工作区)。 |
-| `no_plan` | `true` 时加 `--no-plan`。不要和 `permission_mode: plan` 同时用。上限是 `read-only` 时，`plan` 本身也会被拒绝。 |
+| `no_plan` | `true` 时加 `--no-plan`。不要和 `permission_mode: plan` 同时用。上限是 `read-only` 时，`plan` 本身会被拒绝。 |
 
 场景 A，代码审查：
 
@@ -262,7 +284,7 @@ bwrap: Creating new namespace failed: Operation not permitted
 
 > 先用 grok_query，cwd 是 /workspace/xxx，只读，让它设计这个模块的重构方案。方案确认后，你再按方案改文件并跑测试。
 
-这是当前只读上限下的正常分工：Grok 做第二意见，反重力落地。
+这是上限仍为 `read-only` 时的正常分工：Grok 做第二意见，反重力落地。上限已经是 `default` 时，也可以让 `grok_query` 自己改 `/workspace` 里的文件。
 
 ## 工作区
 
@@ -363,23 +385,53 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 
 ## 环境变量
 
+进程读到的变量都在下面。没写进 `docker run` 的，用这一列的默认。不要把宿主机路径用 `-e GROK_HOME=` 传进容器。
+
+### stdio 和 http
+
+`GROK_MCP_TRANSPORT` 只有这两个值，决定 MCP 消息怎么进出，和模型无关。
+
+- **`stdio`（默认）**：没有端口。客户端用 `command` 自己拉起进程（常见是 `docker run --rm -i`），MCP 的 JSON-RPC 写在这个进程的 stdin 上，回答从 stdout 读出来。容器必须前台、必须 `-i`，不能 `-d`。镜像默认就是这个，所以不写 `-e GROK_MCP_TRANSPORT` 时，`-p 8080` 映射出去也没有 MCP 在听。日志和报错走 stderr，不会和协议混在一起。
+- **`http`**：进程在容器里听 `GROK_MCP_HOST:GROK_MCP_PORT`（默认 `0.0.0.0:8080`）。MCP 端点是 `http://<容器地址>/mcp`，健康检查是 `/healthz`。你现在这条命令就是这种：`-d` 放后台，`-e GROK_MCP_TRANSPORT=http`，再 `-p 127.0.0.1:8080:8080`。`-p` 左边是宿主机地址，写成 `127.0.0.1` 表示只有本机连得上；右边 `8080` 必须等于容器里的 `GROK_MCP_PORT`。容器内绑定必须是 `0.0.0.0`。写成 `127.0.0.1` 时，Docker 的端口映射连不进进程。不设或写成别的字符串，都按 `stdio`。
+
+反重力已经有一只在跑的容器时用 HTTP（`serverUrl`）。不想常驻、只给当前目录用，才用 stdio 的 `command: docker`。
+
 | 变量 | 默认 | 作用 |
 | --- | --- | --- |
-| `GROK_MCP_TRANSPORT` | `stdio` | `stdio` 或 `http` |
-| `GROK_MCP_HOST` / `GROK_MCP_PORT` | `0.0.0.0` / `8080` | 仅 HTTP |
-| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 省略 `model` 时的 `-m` |
-| `GROK_MCP_DEFAULT_EFFORT` | `high` | 省略 `effort` 时的 `--effort` |
-| `GROK_MCP_PERMISSION_CEILING` | `default` | 上表里的权限名。别名 `yolo`、`auto-review` 仍可用 |
-| `GROK_MCP_TIMEOUT_MS` | `600000` | 单次 CLI 超时 |
-| `GROK_BINARY` | 镜像里 `/usr/local/bin/grok` | CLI 路径 |
-| `XAI_API_KEY` | 不设置 | 仅在不用挂载时传入非空 key。空值会被丢掉 |
-| `XDG_CONFIG_HOME` | `/root/.grok/xdg` | 部分构建仍会把 Cursor 文件写到这里，所以放在已挂载的 `~/.grok` 里。统一版当前会话在 `auth.json` 的 `cursor::session` |
-| `GROK_LEADER_SOCKET` | `/tmp/grok-mcp-leader.sock` | 不要连挂载进来的宿主机 `~/.grok/leader.sock`。`docker exec` 继承镜像里的这个值 |
-| `GROK_MCP_BWRAP_NAMESPACES` | 启动时探测 | `0` 时只读不传 `--sandbox`。不要为了它改 `docker run`，entrypoint 自己会设 |
-| `GROK_MCP_REQUIRE_BWRAP` | 不设置 | `1` 时 namespace 不可用就直接拒绝，而不是跳过 `--sandbox` |
-| `NO_OPEN_BROWSER` | `1` | 容器里 `grok login` 打印链接，不调用 `xdg-open` |
+| `GROK_MCP_TRANSPORT` | `stdio` | 见上一节。`http` 才听端口；其它值都当 `stdio` |
+| `GROK_MCP_HOST` | `0.0.0.0` | 仅 `http`。容器内绑定地址。要保持 `0.0.0.0`，Docker 的 `-p` 才能转进来。写成 `127.0.0.1` 时，宿主机映射连不上 |
+| `GROK_MCP_PORT` | `8080` | 仅 `http`。容器内端口，对应 `-p` 右边那个数 |
+| `PORT` | 不单独设 | 没写 `GROK_MCP_PORT` 时才用它当端口。有些平台会自己注入 `PORT` |
+| `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设 |
+| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 调用没写 `model` 时的 `-m`。不是只能填 4.7：`grok models` 里任何一个 id 都可以，例如 `grok-4.6`。2026-12-08 没有更新的旗舰，所以默认仍钉 `grok-4.7`，不跟着星号走。没有名为 `latest` 的 id。非法字符串会退回 `grok-4.7`，并在 stderr 警告 |
+| `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
+| `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |
+| `GROK_MCP_TIMEOUT_MS` | `600000` | 一次 `grok` 子进程最多跑多久，毫秒。到点杀掉。`high` / `xhigh` 时客户端超时不要短于这个数 |
+| `GROK_MCP_MAX_STDOUT_BYTES` | `16777216` | 子进程 stdout 超过 16 MiB 就杀掉，避免撑满 MCP |
+| `GROK_MCP_CWD` | 进程当前目录；镜像里是 `/workspace` | 工具没写 `cwd` 时用这个目录。必须是容器内路径 |
+| `GROK_BINARY` | `grok`；镜像里是 `/usr/local/bin/grok` | CLI 可执行文件。不要换成旧的 `https://x.ai/cli/install.sh`（只认识 4.6/4.5） |
+| `GROK_HOME` | `/root/.grok` | `auth.json` 和会话。容器里就是挂载点。不要设成宿主机的 `/home/.../.grok` |
+| `HOME` | `/root` | 家目录。`~/.grok`、`~/.config` 相对它 |
+| `XAI_API_KEY` | 不设置 | 只有不用挂载、改用 API key 时才传非空值。空字符串会挡住 `auth.json`；入口脚本和子进程都会丢掉空值。CLI 若还认 `GROK_CODE_XAI_API_KEY`，同样不要传空的；本服务不设置它 |
+| `XDG_CONFIG_HOME` | `/root/.grok/xdg` | 部分构建把 Cursor 文件写在这里，所以放在已挂载的目录下。当前统一版会话多半在 `auth.json` 的 `cursor::session`，这个目录可以是空的 |
+| `GROK_LEADER_SOCKET` | `/tmp/grok-mcp-leader.sock` | 不连挂载进来的宿主机 `~/.grok/leader.sock`。`docker exec` 继承镜像里的值。MCP 还会再加 `--no-leader` |
+| `GROK_MCP_BWRAP_NAMESPACES` | 入口探测 | `0`：只读不传 `--sandbox`。`1`：照常传。不用自己写；探测失败时 entrypoint 设成 `0` |
+| `GROK_MCP_REQUIRE_BWRAP` | 不设置 | `1` 且探测为 `0` 时，只读调用直接报错，不跳过 `--sandbox` |
+| `NO_OPEN_BROWSER` | `1` | `grok login` 打印链接，不调用 `xdg-open` |
 
-容器内 `GROK_HOME` 固定 `/root/.grok`。不要把宿主机路径用 `-e GROK_HOME=` 传进去。
+`docker compose` 里下面这些只参与拼镜像名、宿主机端口和挂载，**进程不读**：
+
+| 变量 | 默认 | 作用 |
+| --- | --- | --- |
+| `GROK_MCP_HTTP_PORT` | `8080` | compose 里 `ports` 的宿主机侧。容器内仍是 `GROK_MCP_PORT` |
+| `GROK_HOME_HOST` | `$HOME/.grok` | 宿主机登录目录，映射到容器 `/root/.grok` |
+| `GROK_WORKDIR` | `.` | 宿主机工作目录，映射到容器 `/workspace` |
+| `GROK_MCP_IMAGE_OWNER` | `local` | 镜像名 `ghcr.io/<owner>/grok-cli-mcp` |
+| `GROK_MCP_TAG` | `latest` | 镜像标签 |
+
+构建参数 `GROK_CLI_VERSION`（例如 `docker build --build-arg GROK_CLI_VERSION=2.0.15`）只在做镜像时选 CLI 版本，运行时没有这个变量。不设就装安装脚本当时的统一版。
+
+测试脚本才读、不要写进 `docker run`：`GROK_MOCK_MODE`、`GROK_MOCK_UNAUTH`、`GROK_MOCK_SLEEP_MS`、`GROK_REAL_BIN`、`GROK_MCP_TEST_IMAGE`。
 
 ## 本地运行
 

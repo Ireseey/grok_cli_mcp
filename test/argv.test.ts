@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
-import { describeAuthFile, explainAuthFailure, explainBwrapFailure, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
+import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -241,6 +241,11 @@ test("unreadable legacy auth.json is not reported as a missing mount", () => {
   assert.equal(JSON.stringify(shape).includes("secret-token"), false);
   const bwrap = explainBwrapFailure("bwrap: Creating new namespace failed: Operation not permitted");
   assert.match(bwrap ?? "", /不要改现有的 -v/);
+  const effort = explainEffortIgnored(
+    "Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh",
+  );
+  assert.match(effort ?? "", /Plus/);
+  assert.equal(explainEffortIgnored("ok"), undefined);
   const sessionDir = mkdtempSync(path.join(tmpdir(), "cursor-session-"));
   writeFileSync(
     path.join(sessionDir, "auth.json"),

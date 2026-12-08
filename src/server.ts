@@ -8,7 +8,7 @@ import {
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, describeAuthFile, explainBwrapFailure, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, explainBwrapFailure, explainEffortIgnored, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -52,6 +52,10 @@ function annotateAuth(call: GrokCall): GrokCall {
   const bwrap = explainBwrapFailure(`${call.stderr}\n${call.stdout}`);
   if (bwrap && !call.ok) {
     next = { ...next, text: `${next.text}\n\n${bwrap}` };
+  }
+  const effort = explainEffortIgnored(`${call.stderr}\n${call.stdout}\n${call.text}`);
+  if (effort) {
+    next = { ...next, text: `${next.text}\n\n${effort}` };
   }
   return next;
 }
@@ -162,7 +166,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
     effort: z
       .enum(EFFORTS)
       .optional()
-      .describe("CLI --effort (alias --reasoning-effort): none, minimal, low, medium, high, xhigh, max. Default high, the (high) in the TUI footer."),
+      .describe("CLI --effort (alias --reasoning-effort): none, minimal, low, medium, high, xhigh, max. Default high. The CLI may ignore it when this account's model catalog lists no effort levels for the model (Grok Build Plus / legacy Start fix grok-4.7 at medium)."),
     cwd: z
       .string()
       .optional()

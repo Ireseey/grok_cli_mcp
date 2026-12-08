@@ -228,6 +228,20 @@ export function explainBwrapFailure(stderr: string): string | undefined {
   return SANDBOX_UNAVAILABLE_NOTE;
 }
 
+/**
+ * The CLI still runs. It drops `--effort` when the account catalog lists no
+ * selectable levels for that model (Grok Build Plus / legacy Start fix 4.7 at medium).
+ */
+export function explainEffortIgnored(stderr: string): string | undefined {
+  if (!/has no effort levels/i.test(stderr)) return undefined;
+  return (
+    "MCP 已经把 --effort 传给 CLI。CLI 查的是这个登录账号的模型目录，目录里该模型没有可选 effort，于是打印 has no effort levels 并忽略 --effort / --reasoning-effort，请求仍会完成。" +
+    "Grok 4.7 在 API 以及 Grok Build Premium（或旧的 Pro）及以上是 low、medium、high（模型默认）、xhigh。" +
+    "Plus 和旧的 Start 把 Grok 4.7 固定在 medium，不能改档，也不能开 Fast，CLI 就会这么说。这和网页上的 SuperGrok 不是同一份套餐。" +
+    "none 不能关掉 4.7 的推理。max 不在 4.7 的目录里。2026-12 没有比 grok-4.7 更新的官方旗舰 id。"
+  );
+}
+
 export function explainAuthFailure(
   stderr: string,
   authFileExists: boolean,
