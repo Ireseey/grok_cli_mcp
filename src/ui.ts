@@ -118,8 +118,16 @@ const PAGE = `<!DOCTYPE html>
     </section>
     <section>
       <h2>对话</h2>
-      <label for="model">模型。稳定版没有 grok-4.7，列表来自 grok models</label>
-      <select id="model"></select>
+      <label for="model">模型。grok models 的冷启动目录只有带星号的 grok-4.6 和 grok-4.5。底栏 “Grok 4.7” 是登录后远端目录的显示名，不在二进制里</label>
+      <div class="row">
+        <select id="model"></select>
+        <select id="mode">
+          <option value="default">Normal</option>
+          <option value="plan">plan</option>
+          <option value="auto">auto-review</option>
+          <option value="always-approve">always-approve</option>
+        </select>
+      </div>
       <div id="log"></div>
       <label for="prompt">发给 grok-legacy -p。有回复就说明 CLI 通了，和直接调 API 不是同一条账</label>
       <textarea id="prompt" placeholder="写一句，看 CLI 回不回"></textarea>
@@ -128,7 +136,7 @@ const PAGE = `<!DOCTYPE html>
         <button id="clear" class="ghost" type="button">清空</button>
         <button id="leave" class="ghost" type="button">退出</button>
       </div>
-      <p class="note">不调用 grok usage。1.0.106 会固定说 can't show your plan's usage here yet，那一句不读账号。</p>
+      <p class="note">底栏没有后缀是 Normal。Shift+Tab 的 plan、auto-review 这里也能选。always-approve 只有上限本身是 always-approve 才能用，现在这只容器的上限是 default，所以那一项是灰的。不要改 docker run 去开它，除非你就是要跳过确认。(high) 已经是默认 effort。</p>
       <p class="err" id="work-err"></p>
     </section>
     <details>
@@ -197,15 +205,16 @@ function paintLog() {
   log.scrollTop = log.scrollHeight;
 }
 
-function fillModels(ids, selected) {
+function fillModels(ids, selected, legacy) {
   const select = document.querySelector("#model");
   const values = ids && ids.length ? ids.slice() : [];
+  if (legacy && values.indexOf("grok-4.7") < 0) values.push("grok-4.7");
   if (selected && values.indexOf(selected) < 0) values.unshift(selected);
   select.replaceChildren();
   for (const id of values) {
     const option = document.createElement("option");
     option.value = id;
-    option.textContent = id;
+    option.textContent = id === "grok-4.7" ? "grok-4.7（底栏 Grok 4.7）" : id;
     select.append(option);
   }
   if (selected) select.value = selected;
@@ -250,10 +259,12 @@ async function load() {
   const models = await fetch("/ui/api/models", { headers: headers(key) });
   if (models.ok) {
     const listed = await models.json();
-    fillModels(listed.ids || [], data.model);
+    fillModels(listed.ids || [], data.model, data.cli === "legacy");
   } else {
-    fillModels([], data.model);
+    fillModels([], data.model, data.cli === "legacy");
   }
+  const approve = document.querySelector("#mode").querySelector('option[value="always-approve"]');
+  if (approve) approve.disabled = data.ceiling !== "always-approve";
 }
 
 function paint(data) {
@@ -325,6 +336,7 @@ document.querySelector("#ask").addEventListener("click", async function () {
     headers: headers(currentKey()),
     body: JSON.stringify({
       model: document.querySelector("#model").value,
+      permission_mode: document.querySelector("#mode").value,
       messages: turns.filter(function (turn) { return turn.role === "user" || turn.role === "assistant"; })
     })
   });
@@ -368,9 +380,10 @@ function homeBits(): { grokHome: string; authJson: boolean; cursor: string; sign
   };
 }
 
-function chatMessages(body: unknown): { model?: string; messages: { role: string; content: string }[] } {
+function chatMessages(body: unknown): { model?: string; permission_mode?: string; messages: { role: string; content: string }[] } {
   const record = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const model = typeof record.model === "string" ? record.model : undefined;
+  const permissionMode = typeof record.permission_mode === "string" ? record.permission_mode : undefined;
   if (Array.isArray(record.messages)) {
     const messages = record.messages.slice(-12).flatMap((item) => {
       if (!item || typeof item !== "object") return [];
@@ -379,10 +392,10 @@ function chatMessages(body: unknown): { model?: string; messages: { role: string
       const content = typeof message.content === "string" ? message.content.trim().slice(0, 16_000) : "";
       return content ? [{ role, content }] : [];
     });
-    if (messages.length) return { model, messages };
+    if (messages.length) return { model, messages, permission_mode: permissionMode };
   }
   const prompt = typeof record.prompt === "string" ? record.prompt.trim() : "";
-  return { model, messages: prompt ? [{ role: "user", content: prompt }] : [] };
+  return { model, messages: prompt ? [{ role: "user", content: prompt }] : [], permission_mode: permissionMode };
 }
 
 export function registerUi(app: Express, config: AppConfig): void {
