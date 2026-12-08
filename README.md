@@ -110,9 +110,23 @@ docker exec GrokMCP /usr/local/bin/grok --version
 | grok.com 账户计划是 SuperGrok，X 账户仍是「连接」 | 这是 Chat、Imagine、Voice 的周池。[FAQ 里的 Build](https://docs.grok.com/grok/faq) 是 grok.com 自己的产品分项，不是这只统一版 CLI。X 账户没连上，也不等于 CLI 会去扣 SuperGrok |
 | 把 SuperGrok link 到 Cursor | 文档写的是给 **Grok Bot** 发额度，不把 Cursor 免费档换成 SuperGrok，也不让这只 CLI 改扣 grok.com |
 
-所以现在 **Grok CLI 和 grok.com 的 SuperGrok 不共用**。要合成一个池，只能走 unify 结账，那会改订阅，不是改 `docker run`，也不是再选一次 Sign in with Grok。结账页会写出方案和付款，确认之前不要当它已经合并。
+所以现在 **Grok CLI 和 grok.com 的 SuperGrok 不共用**。这个 MCP 没有单独的额度开关：它只是无头跑已挂载的 `grok`，扣哪本账由那次登录决定。再选 Sign in with Grok、把 SuperGrok 链到 Grok Bot、在 grok.com 连接 X 账户、或加 `XAI_API_KEY`，都不会让 CLI 去扣 SuperGrok。
 
-API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是 SuperGrok 周池。已经挂了 `~/.grok` 就不要再传 key。
+要让这只 CLI 和 Grok 共用一个池，走 [合并账号](https://docs.grok.com/x-subscription/unify-accounts)，不是改 `docker run`：
+
+1. 打开 dashboard 上的 **Get started**，或直接打开 [cursor.com/unify](https://cursor.com/unify)、[accounts.x.ai/unify](https://accounts.x.ai/unify)。
+2. 确认合并的是这份 SuperGrok 和这份免费 Cursor。选 The X Subscription 的一档（Plus、Premium、Super、Ultra），看清方案和付款再结账。结账完成前，两笔旧订阅都还在。
+3. 结账之后，旧的 Grok 订阅和 Cursor 订阅会被取消，未用时间另退。合并不能撤销。
+4. 挂载不用动。在容器里用同一份 `~/.grok` 重新登录：
+
+```bash
+docker exec -it GrokMCP /usr/local/bin/grok --no-leader logout
+docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok --no-leader login --device-auth
+```
+
+5. 再跑一次 `grok_query`。用量应出现在 [grok.com/dashboard/usage](https://grok.com/dashboard/usage) 的周池（[Grok Build 和 Grok 应用共用](https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits)），而不只是 cursor.com 那个按月重置的 included usage。
+
+API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
 
 ## 未登录
 
