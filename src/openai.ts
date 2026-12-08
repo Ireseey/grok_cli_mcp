@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { buildHeadlessArgs } from "./argv.js";
-import { isEffort, isModelId, type AppConfig, type Effort } from "./config.js";
+import { isEffort, isModelId, modelForCli, type AppConfig, type Effort } from "./config.js";
 import { executeGrok } from "./runner.js";
 
 type ChatMessage = { role?: string; content?: unknown };
@@ -127,8 +127,8 @@ export function promptFromBody(body: Json): string {
 
 function requestedModel(body: Json, config: AppConfig): string {
   const raw = typeof body.model === "string" ? body.model.trim() : "";
-  if (raw && isModelId(raw) && /^(grok|composer)/i.test(raw)) return raw;
-  return config.defaultModel;
+  const chosen = raw && isModelId(raw) && /^(grok|composer)/i.test(raw) ? raw : config.defaultModel;
+  return modelForCli(config.cliChannel, chosen);
 }
 
 function requestedEffort(body: Json, fallback: Effort): Effort {

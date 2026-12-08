@@ -118,7 +118,7 @@ const PAGE = `<!DOCTYPE html>
     </section>
     <section>
       <h2>对话</h2>
-      <label for="model">模型。grok models 的冷启动目录只有带星号的 grok-4.6 和 grok-4.5。底栏 “Grok 4.7” 是登录后远端目录的显示名，不在二进制里</label>
+      <label for="model">模型 id。底栏 “Grok 4.7” 不是 -m 的参数。1.0.106 的 grok models 只有 grok-4.6 和 grok-4.5，传 grok-4.7 一定会 unknown model id</label>
       <div class="row">
         <select id="model"></select>
         <select id="mode">
@@ -205,16 +205,15 @@ function paintLog() {
   log.scrollTop = log.scrollHeight;
 }
 
-function fillModels(ids, selected, legacy) {
+function fillModels(ids, selected) {
   const select = document.querySelector("#model");
   const values = ids && ids.length ? ids.slice() : [];
-  if (legacy && values.indexOf("grok-4.7") < 0) values.push("grok-4.7");
   if (selected && values.indexOf(selected) < 0) values.unshift(selected);
   select.replaceChildren();
   for (const id of values) {
     const option = document.createElement("option");
     option.value = id;
-    option.textContent = id === "grok-4.7" ? "grok-4.7（底栏 Grok 4.7）" : id;
+    option.textContent = id === "grok-4.6" ? "grok-4.6（底栏显示成 Grok 4.7）" : id;
     select.append(option);
   }
   if (selected) select.value = selected;
@@ -259,9 +258,9 @@ async function load() {
   const models = await fetch("/ui/api/models", { headers: headers(key) });
   if (models.ok) {
     const listed = await models.json();
-    fillModels(listed.ids || [], data.model, data.cli === "legacy");
+    fillModels(listed.ids || [], data.model);
   } else {
-    fillModels([], data.model, data.cli === "legacy");
+    fillModels([], data.model);
   }
   const approve = document.querySelector("#mode").querySelector('option[value="always-approve"]');
   if (approve) approve.disabled = data.ceiling !== "always-approve";
