@@ -45,7 +45,7 @@ export function sanitizeChildEnv(
   const mountOk = existsSync(mount);
   const homeIsContainer = home === "" || home === "/root";
 
-  if (requestedOk) return next;
+  if (requestedOk) return withUnifiedConfigHome(next);
 
   if (mountOk && (homeIsContainer || requested !== "")) {
     if (requested && requested !== mount) {
@@ -53,7 +53,7 @@ export function sanitizeChildEnv(
     }
     next.GROK_HOME = mount;
     if (!home) next.HOME = "/root";
-    return next;
+    return withUnifiedConfigHome(next);
   }
 
   if (requested && home) {
@@ -62,7 +62,21 @@ export function sanitizeChildEnv(
     next.GROK_HOME = fallback;
   }
 
-  return next;
+  return withUnifiedConfigHome(next);
+}
+
+/**
+ * Unified grok 2.x whoami reads the Cursor credential
+ * (`$XDG_CONFIG_HOME/cursor/auth.json`), not the public CLI's OIDC slot in
+ * auth.json. Keep that file under the mounted GROK_HOME so `grok login`
+ * inside the container survives without a second volume.
+ */
+function withUnifiedConfigHome(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const grokHome = (env.GROK_HOME ?? "").trim();
+  if (grokHome && !(env.XDG_CONFIG_HOME ?? "").trim()) {
+    env.XDG_CONFIG_HOME = path.join(grokHome, "xdg");
+  }
+  return env;
 }
 
 export interface ExecResult {

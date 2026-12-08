@@ -18,6 +18,36 @@ function has(flag) {
   return args.includes(flag);
 }
 
+if (args[0] === "whoami") {
+  if (process.env.GROK_MOCK_UNAUTH === "1") {
+    process.stdout.write(
+      `${JSON.stringify({
+        status: "unauthenticated",
+        isAuthenticated: false,
+        hasAccessToken: false,
+        hasRefreshToken: false,
+        message: "Not logged in",
+      })}\n`,
+    );
+    process.exit(0);
+  }
+  process.stdout.write(
+    `${JSON.stringify({
+      status: "authenticated",
+      isAuthenticated: true,
+      hasAccessToken: true,
+      hasRefreshToken: true,
+      message: "Logged in",
+    })}\n`,
+  );
+  process.exit(0);
+}
+
+if (args.includes("--version")) {
+  process.stdout.write("grok 2.0.15 (mock, public 1.0.106) [unified]\n");
+  process.exit(0);
+}
+
 if (args[0] === "models") {
   if (process.env.GROK_MOCK_UNAUTH === "1") {
     process.stdout.write(

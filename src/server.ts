@@ -8,7 +8,7 @@ import {
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, describeAuthFile, looksUnauthenticated } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -336,19 +336,36 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       const unauth = looksUnauthenticated(`${call.stdout}\n${call.stderr}`);
       const ok = call.ok && !unauth;
       const home = (process.env.GROK_HOME ?? "").trim() || "/root/.grok";
+      const authPath = `${home}/auth.json`;
       const stderrTail = call.stderr
         .split("\n")
         .map((line) => line.trim())
         .filter((line) => /warn|error|auth|login|credential/i.test(line))
         .slice(-12);
+      const authFile = describeAuthFile(authPath);
+      const probe = unauth ? await loginProbe(config, home) : undefined;
+      const oidc = oidcSlotFlags(authFile);
       return asText(
         callPayload(
           { ...annotated, ok, text: annotated.text || call.stdout.trim() },
           {
             unauthenticated: unauth,
-            hint: unauth ? authHint(call.stderr) : CALL_HINT,
+            hint: unauth
+              ? explainAuthFailure(call.stderr, authFile.exists, authPath, {
+                  whoami: probe?.whoami,
+                  version: probe?.version,
+                  cursorAuth: probe?.cursorAuth,
+                  ...oidc,
+                })
+              : CALL_HINT,
             ...(unauth
-              ? { authFile: describeAuthFile(`${home}/auth.json`), stderrTail }
+              ? {
+                  authFile,
+                  stderrTail,
+                  whoami: probe?.whoami,
+                  version: probe?.version,
+                  cursorAuth: probe?.cursorAuth,
+                }
               : {}),
           },
         ),
@@ -424,4 +441,43 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
 
 function readVersion(): string {
   return "0.1.0";
+}
+
+async function loginProbe(
+  config: AppConfig,
+  home: string,
+): Promise<{
+  whoami?: WhoamiReport;
+  version?: string;
+  cursorAuth: Array<{ path: string; exists: boolean; bytes?: number; keys?: string[]; valueTypes?: Record<string, string>; tokenFields?: Record<string, string[]> }>;
+}> {
+  let whoami: WhoamiReport | undefined;
+  let version: string | undefined;
+  try {
+    const call = await executeGrok(config, ["whoami", "--format", "json"], { format: "plain" });
+    whoami = parseWhoami(`${call.stdout}\n${call.stderr}`);
+  } catch {
+    whoami = undefined;
+  }
+  try {
+    const call = await executeGrok(config, ["--version"], { format: "plain" });
+    version = `${call.stdout}\n${call.stderr}`
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("grok "));
+  } catch {
+    version = undefined;
+  }
+  const cursorAuth = cursorAuthPaths(process.env, home).map((authPath) => {
+    const described = describeAuthFile(authPath);
+    return {
+      path: described.path,
+      exists: described.exists,
+      bytes: described.bytes,
+      keys: described.keys,
+      valueTypes: described.valueTypes,
+      tokenFields: described.tokenFields,
+    };
+  });
+  return { whoami, version, cursorAuth };
 }

@@ -219,6 +219,7 @@ test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () =
   assert.equal(sanitized.GROK_LEADER_SOCKET, "/tmp/grok-mcp-leader.sock");
   assert.equal("XAI_API_KEY" in sanitized, false);
   assert.equal(sanitized.GROK_HOME, mount);
+  assert.equal(sanitized.XDG_CONFIG_HOME, `${mount}/xdg`);
 
   const kept = sanitizeChildEnv(
     {
@@ -230,6 +231,17 @@ test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () =
   );
   assert.equal(kept.XAI_API_KEY, "xai-real");
   assert.equal(kept.GROK_HOME, mount);
+  assert.equal(kept.XDG_CONFIG_HOME, `${mount}/xdg`);
+
+  const explicit = sanitizeChildEnv(
+    {
+      HOME: "/root",
+      GROK_HOME: mount,
+      XDG_CONFIG_HOME: "/keep/xdg",
+    },
+    "/missing/mount",
+  );
+  assert.equal(explicit.XDG_CONFIG_HOME, "/keep/xdg");
 });
 
 test("json output extracts text and sessionId; garbage falls back to plain text", () => {

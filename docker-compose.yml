@@ -18,6 +18,9 @@ services:
       HOME: /root
       # Inside the container this is the mount point, not the host path.
       GROK_HOME: /root/.grok
+      # Unified 2.x stores its Cursor credential here, still inside the mount.
+      XDG_CONFIG_HOME: /root/.grok/xdg
+      NO_OPEN_BROWSER: "1"
       GROK_MCP_TRANSPORT: stdio
       GROK_MCP_DEFAULT_MODEL: ${GROK_MCP_DEFAULT_MODEL:-grok-4.7}
       GROK_MCP_DEFAULT_EFFORT: ${GROK_MCP_DEFAULT_EFFORT:-high}
@@ -38,6 +41,8 @@ services:
     environment:
       HOME: /root
       GROK_HOME: /root/.grok
+      XDG_CONFIG_HOME: /root/.grok/xdg
+      NO_OPEN_BROWSER: "1"
       GROK_MCP_TRANSPORT: http
       GROK_MCP_HOST: 0.0.0.0
       GROK_MCP_PORT: 8080

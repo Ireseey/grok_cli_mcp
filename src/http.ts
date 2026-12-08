@@ -22,6 +22,7 @@ export async function startHttp(config: AppConfig): Promise<Server> {
   app.get("/healthz", (_req, res) => {
     const child = sanitizeChildEnv(process.env);
     const grokHome = (child.GROK_HOME ?? "").trim();
+    const xdg = (child.XDG_CONFIG_HOME ?? "").trim();
     res.status(200).json({
       ok: true,
       transport: "streamable-http",
@@ -32,6 +33,8 @@ export async function startHttp(config: AppConfig): Promise<Server> {
       timeoutMs: config.timeoutMs,
       grokHome: grokHome || null,
       authJson: grokHome ? existsSync(`${grokHome}/auth.json`) : false,
+      xdgConfigHome: xdg || null,
+      cursorAuth: xdg ? existsSync(`${xdg}/cursor/auth.json`) : false,
       apiKey: Boolean(child.XAI_API_KEY?.trim()),
     });
   });

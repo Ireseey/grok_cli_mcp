@@ -18,7 +18,7 @@
 
 ## 启动
 
-宿主机先登录（见下一节），然后：
+宿主机先把 `~/.grok` 准备好（目录可以先空着）。统一版的登录要在容器里做，见下一节。然后：
 
 ```bash
 docker run -d --name GrokMCP \
@@ -54,47 +54,65 @@ docker run --rm -i \
 
 ## 登录
 
-在**普通终端**里执行，不要在 Grok 的对话框里执行。对话框里的 `whoami` 是 Linux 用户名，不是 Grok 账号。
+镜像里的 CLI 是统一版 Grok Build（`grok --version` 带 `[unified]`，例如 `grok 2.0.15 (…, public 1.0.106) [unified]`）。
 
-```bash
-curl -fsSL https://x.ai/cli/unified/install.sh | bash
-grok login
-grok whoami --format json
-grok --version
+宿主机 PATH 上的 `grok` 经常仍是公开版 `1.0.106`，**没有** `[unified]`。那只二进制：
+
+- 不认识 `whoami`。`grok whoami --format json` 会报 `unexpected argument '--format'`，Usage 是 `grok --reasoning-effort <EFFORT> <PROMPT>...`。
+- `grok login` 成功也只是把 OIDC 写进 `~/.grok/auth.json` 的 `https://auth.x.ai::…` 槽（字段名是 `key` / `refresh_token`）。
+
+容器里的统一版 `whoami` 跟 Cursor 的 `agent status` 一样，只看 `accessToken` / `refreshToken`。所以上面那份 `auth.json` 挂进去之后，它仍然打印：
+
+```json
+{"status":"unauthenticated","isAuthenticated":false,"hasAccessToken":false,"hasRefreshToken":false,"message":"Not logged in"}
 ```
 
-`isAuthenticated` 为 `true` 才算登录成功。凭证在 `~/.grok/auth.json`。镜像里的 CLI 是统一版 Grok Build，不认旧安装脚本 `https://x.ai/cli/install.sh` 写下的文件。
+这不是没挂载，也不是空的 `XAI_API_KEY`。不要改现有的 `docker run`。用**容器里的**二进制登录，凭证会写到已经挂上的 `/root/.grok/xdg`（`XDG_CONFIG_HOME`，并链到 `~/.config/cursor` 和 `~/.cursor`）：
+
+```bash
+docker exec -it GrokMCP /usr/local/bin/grok login --device-auth
+docker exec GrokMCP /usr/local/bin/grok whoami --format json
+docker exec GrokMCP /usr/local/bin/grok --version
+```
+
+镜像设了 `NO_OPEN_BROWSER=1`。如果这只二进制没有 `--device-auth`，去掉它再跑，终端会打印链接，在宿主机浏览器打开。`isAuthenticated` 为 `true` 才算登录成功。
+
+不要在 Grok 的对话框里执行 `whoami`。那是 Linux 用户名，不是 Grok 账号。
 
 只用 API key、不挂目录时才传非空的 `-e XAI_API_KEY=xai-...`。两种方式不要混着传一个空 key。
 
 ## 未登录
 
-`grok_models` 返回 `You are not authenticated` 和 `Default model: default` 时，按顺序看。
+`grok_models` 返回 `You are not authenticated` 和 `Default model: default` 时，按顺序看。返回里的 `whoami`、`version`、`authFile`、`cursorAuth` 就是容器里这两条命令的结果，不必再猜。
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
-| 容器日志 `auth.json=no` | 没挂上，或挂错用户 | `-v "$HOME/.grok:/root/.grok"`，先 `ls "$HOME/.grok/auth.json"` |
-| 提示里已经有 `auth.json`，仍未登录 | 文件在，但里面没有可用令牌。TUI 开着不等于磁盘上有令牌 | 普通终端跑 `grok whoami --format json`。是 false 就 `grok login`，然后 `docker restart GrokMCP` |
-| stderr 里有 `StoredLogin` 或 `can't read the login store` | 旧 CLI 的 `auth.json`，统一 CLI 解析不了 | 同上，用统一 CLI 重新 `grok login` |
+| 容器日志 `auth.json=no` 且 `cursorAuth=no` | 两处都没有凭证 | 先按上一节在容器里 `grok login`。挂载仍是 `-v "$HOME/.grok:/root/.grok"` |
+| `whoami.hasAccessToken` 为 false，但 `authFile` 有 `https://auth.x.ai::` | 公开版 1.0.106 的 OIDC 槽。统一版不把它当 access/refresh | 同上，用容器里的 `/usr/local/bin/grok login`。不要改 docker run |
+| 宿主机 `grok whoami --format json` 报 `unexpected argument '--format'` | 宿主机是公开版，不是 `[unified]` | 不要用宿主机这条命令判断登录。看容器里的 `whoami` |
+| stderr 里有 `StoredLogin` 或 `can't read the login store` | 旧格式 `auth.json`，统一 CLI 解析不了 | 用统一 CLI 重新 `grok login` |
 | 传了空的 `XAI_API_KEY` | 空变量会盖掉挂载 | 删掉这个环境变量 |
 | Docker 建了一个空目录 | 宿主机路径当时不存在 | 先登录再启动，删掉空容器重跑 |
 
-返回里的 `authFile` 只含键名和类型，不含令牌。`string:12` 表示那个字段是 12 个字符的字符串。
+`authFile` 和 `cursorAuth` 只含键名、类型和非空字段名，不含令牌。`string:12` 表示那个字段是 12 个字符的字符串。`tokenFields` 列出非空的 `key` / `refresh_token` / `accessToken` / `refreshToken`，仍然不带内容。
 
 容器启动时 stderr 有一行：
 
 ```text
-grok-cli-mcp: HOME=/root GROK_HOME=/root/.grok auth.json=yes XAI_API_KEY=unset
+grok-cli-mcp: HOME=/root GROK_HOME=/root/.grok auth.json=yes cursorAuth=no XDG_CONFIG_HOME=/root/.grok/xdg XAI_API_KEY=unset
 ```
+
+`auth.json=yes` 同时 `cursorAuth=no`，就是这次的情况：OIDC 文件在，统一版还没登录。
 
 不经过 MCP，直接看 CLI：
 
 ```bash
 docker exec GrokMCP /usr/local/bin/grok whoami --format json
+docker exec GrokMCP /usr/local/bin/grok --version
 docker exec GrokMCP /usr/local/bin/grok models
 ```
 
-宿主机 `grok --version` 和容器里这一行应当接近。差太多时重新构建镜像。
+容器里这一行必须带 `[unified]`。宿主机 `grok --version` 可以是不带这个标记的 `1.0.106`，那只说明宿主机的登录不能给容器用。
 
 ## 和 CLI 的对应关系
 
@@ -189,6 +207,8 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 单次 CLI 超时 |
 | `GROK_BINARY` | 镜像里 `/usr/local/bin/grok` | CLI 路径 |
 | `XAI_API_KEY` | 不设置 | 仅在不用挂载时传入非空 key。空值会被丢掉 |
+| `XDG_CONFIG_HOME` | `/root/.grok/xdg` | 统一版 Cursor 凭证目录，落在已挂载的 `~/.grok` 里 |
+| `NO_OPEN_BROWSER` | `1` | 容器里 `grok login` 打印链接，不调用 `xdg-open` |
 
 容器内 `GROK_HOME` 固定 `/root/.grok`。不要把宿主机路径用 `-e GROK_HOME=` 传进去。
 

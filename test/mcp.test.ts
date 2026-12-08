@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { loadConfig } from "../src/config.js";
 import { startHttp } from "../src/http.js";
-import { MOCK, toolJson, withStdioServer } from "./helpers.js";
+import { MOCK, tempHome, toolJson, withStdioServer } from "./helpers.js";
 
 test("stdio server lists tools and forces grok-4.7 plus effort", async () => {
   await withStdioServer({}, async (client) => {
@@ -54,6 +56,35 @@ test("query forwards model, effort, cwd, and resume", async () => {
     assert.equal(argv[argv.indexOf("--cwd") + 1], process.cwd());
     assert.ok(argv.includes("--always-approve"));
     assert.equal(argv.includes("--sandbox"), false);
+  });
+});
+
+test("public OIDC auth.json is not treated as a missing mount and tokens stay out of the payload", async () => {
+  const grokHome = tempHome();
+  mkdirSync(grokHome, { recursive: true });
+  writeFileSync(
+    path.join(grokHome, "auth.json"),
+    JSON.stringify({
+      "https://auth.x.ai::client": {
+        key: "super-secret-access-token",
+        refresh_token: "super-secret-refresh-token",
+        auth_mode: "oidc",
+      },
+    }),
+  );
+  await withStdioServer({ GROK_MOCK_UNAUTH: "1", GROK_HOME: grokHome, HOME: "/root" }, async (client) => {
+    const models = await client.callTool({ name: "grok_models", arguments: {} });
+    assert.equal(models.isError, true);
+    const body = toolJson(models);
+    const packed = JSON.stringify(body);
+    assert.equal(packed.includes("super-secret-access-token"), false);
+    assert.equal(packed.includes("super-secret-refresh-token"), false);
+    assert.doesNotMatch(String(body.hint), /No .+auth\.json/);
+    assert.match(String(body.hint), /device-auth/);
+    assert.match(String(body.hint), /hasAccessToken=false/);
+    const authFile = body.authFile as { tokenFields?: Record<string, string[]> };
+    const fields = authFile.tokenFields?.["https://auth.x.ai::client"] ?? [];
+    assert.deepEqual(fields, ["key", "refresh_token"]);
   });
 });
 
@@ -144,6 +175,10 @@ test("models and sessions tools call the matching subcommands", async () => {
     assert.equal(modelBody.unauthenticated, true);
     assert.match(String(modelBody.text), /not authenticated/i);
     assert.deepEqual(modelBody.argv, ["models"]);
+    const whoami = modelBody.whoami as { hasAccessToken?: boolean; hasRefreshToken?: boolean };
+    assert.equal(whoami.hasAccessToken, false);
+    assert.equal(whoami.hasRefreshToken, false);
+    assert.match(String(modelBody.version), /\[unified\]/);
   });
 
   await withStdioServer({}, async (client) => {
