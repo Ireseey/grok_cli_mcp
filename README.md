@@ -147,9 +147,10 @@ env | grep -i proxy | sort
 docker exec GrokMCP env | grep -i proxy | sort
 ```
 
-没有这些变量时，用宿主机这只已经能连上的 `grok` 登录。`GROK_HOME` 必须是 `-v` 左边那个目录。没设的话，正在等授权的 `grok login` 写进 `~/.grok`，容器挂的不是这份。先停掉那次登录，再跑：
+没有这些变量时，用宿主机这只已经能连上的 `grok` 登录。`GROK_HOME` 必须是 `-v` 左边那个目录。容器是 root 在写这份目录，宿主机用户再写会 `Failed to save credentials: Permission denied (os error 13)`。先改所有者，不要改 `docker run`，也不要 chmod 777：
 
 ```bash
+sudo chown -R "$(id -u):$(id -g)" "/home/iresee/Partition/Docker/GrokMCP/Grok/.grok"
 grok -v
 GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
   NO_OPEN_BROWSER=1 \

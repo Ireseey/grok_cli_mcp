@@ -81,7 +81,7 @@ case "${GROK_MCP_CLI:-unified}" in
     fi
     if [ ! -f "$grok_home/auth.json" ] || ! grep -q 'https://auth.x.ai::' "$grok_home/auth.json"; then
       echo "grok-cli-mcp: legacy mode bills SuperGrok. If container login times out, stop and use the host grok 1.0.106." >&2
-      echo "grok-cli-mcp: GROK_HOME must be the directory mounted at /root/.grok. Then: grok --leader-socket /tmp/grok-host-login.sock login" >&2
+      echo "grok-cli-mcp: GROK_HOME must be the directory mounted at /root/.grok. The container writes it as root, so the host user must chown that directory before login or save fails with EACCES." >&2
       echo "grok-cli-mcp: usage --json does not read the account on 1.0.106. Check the https://auth.x.ai:: slot and do not print the key." >&2
       echo "grok-cli-mcp: do not run grok update --channel unified on grok-legacy. Do not replace /usr/local/bin/grok." >&2
     fi
