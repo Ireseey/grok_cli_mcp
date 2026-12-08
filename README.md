@@ -138,47 +138,38 @@ docker exec GrokMCP /usr/local/bin/grok --version
 -e GROK_MCP_CLI=legacy
 ```
 
-然后用这只二进制登录。它可以和统一版的 `cursor::session` 待在同一份 `auth.json` 里：
+宿主机 `grok 1.0.106` 已经能打出 device code 时，不要再在容器里跑 `login --device-auth`。两边是同一只构建。宿主机进程的 POST 成功，容器进程对同一个 URL 报 `Connect: operation timed out`。`--net=host` 只共享路由，不共享宿主机 shell 的环境，也不共享 `/etc/resolv.conf` 和 `/etc/gai.conf`。这不是没挂载，也不是这个 URL 该改成 GET。
+
+`docker exec` 不会带上宿主机 shell 里的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`。这只二进制会读这三个变量。先对比，不要猜一个代理，也不要写 `172.17.0.1`：
 
 ```bash
-docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --device-auth
-docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock usage --json
+env | grep -i proxy | sort
+docker exec GrokMCP env | grep -i proxy | sort
 ```
 
-`usage --json` 和 MCP 工具 `grok_usage` 看的是这只稳定版的订阅。不要对它跑 `grok update --channel unified`，那会把它换成新版。稳定版没有 `whoami`。镜像默认模型仍是 `grok-4.7`，不要改成统一版。未登录的 `grok-legacy 1.0.106 models` 只有 `* grok-4.6` 和 `grok-4.5`，没有 `grok-4.7`。登录进 `https://auth.x.ai::` 之后如果 `models` 里还是没有，把 `GROK_MCP_DEFAULT_MODEL` 改成星号上的 `grok-4.6`，或者单次调用传 `model`。
-
-登录如果打印：
-
-```text
-error sending request for url (https://auth.x.ai/oauth2/device/code): client error (Connect): operation timed out
-```
-
-这是 TCP 连到解析出来的地址超时，HTTP 还没发出去。不是没挂载，不是空的 `XAI_API_KEY`，也不是这个 URL 该改成 GET。`login --device-auth` 自己会 POST `/oauth2/device/code`。浏览器打开同一个地址显示「该网页无法正常运作」，是因为 GET 返回 405、`Allow: POST`。服务没有挂。
-
-`--net=host` 只共享网络命名空间。容器里的 `/etc/resolv.conf` 仍可能和宿主机浏览器不是同一份结果，所以不要用 `172.17.0.1`，也不要因为这句超时就加 `HTTPS_PROXY`。`172.17.0.1` 在 host 网络下不是出口；容器里的 `127.0.0.1` 就是宿主机的回环。先在宿主机和容器里各跑一遍，对比解析和连通，不要改挂载：
+没有这些变量时，用宿主机这只已经能连上的 `grok` 登录。`GROK_HOME` 必须是 `-v` 左边那个目录。没设的话，正在等授权的 `grok login` 写进 `~/.grok`，容器挂的不是这份。先停掉那次登录，再跑：
 
 ```bash
-getent ahostsv4 auth.x.ai
-getent ahostsv6 auth.x.ai
-curl -4 -sS -o /dev/null -w 'v4 %{http_code} ip=%{remote_ip} connect=%{time_connect}\n' --connect-timeout 5 https://auth.x.ai/
-curl -6 -sS -o /dev/null -w 'v6 %{http_code} ip=%{remote_ip} connect=%{time_connect}\n' --connect-timeout 5 https://auth.x.ai/
-curl -4 -sS -D - -o /dev/null --connect-timeout 5 -X POST https://auth.x.ai/oauth2/device/code -H 'content-type: application/x-www-form-urlencoded' --data ''
+grok -v
+GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
+  NO_OPEN_BROWSER=1 \
+  grok --leader-socket /tmp/grok-host-login.sock login
 ```
 
-容器里就是在前面加 `docker exec GrokMCP`。POST 收到 HTTP 400、正文 `client_id is required`，说明 TCP 和这条路由是通的。GET 则是 405。
+`grok -v` 必须是 `1.0.106`，不能带 `[unified]`。浏览器打开终端印出的 device 链接。不要把验证码发给别人。不要用容器里的 `/usr/local/bin/grok`，也不要 `grok update --channel unified`。
 
-- 只有 AAAA 连不上、A 能连上：这只 CLI 的 connect 会先卡在 AAAA 上，直到超时，报的就是上面那句。`GROK_MCP_CLI=legacy` 时入口会做同样的探测，确认之后才把可用的 A 写进容器自己的 `/etc/hosts`。不写进挂载，不加代理，不改 `docker run`。
-- 解析到 `198.18.0.0/15`：这是 fake-ip。不要把这个地址写进 `/etc/hosts`。入口会再向 `1.1.1.1` / `8.8.8.8` 要一条 A，并且只有 `curl --resolve` 连得上才钉那条真实 A。公共 DNS 也失败时，用宿主机 `getent` 里的真实 A 自己写进容器 `/etc/hosts`。不要为此加代理。
-- 两边 `curl -4` 都超时：不是「统一版走另一台主机所以那边能通」。不要改用 `/usr/local/bin/grok login`。那只二进制记的是 cursor.com。
-
-`grok-legacy login --help` 里 `--oauth` 是 Force browser (loopback) login，不请求 `/oauth2/device/code`。它在 `127.0.0.1` 上等回调。`--net=host` 下宿主机浏览器打开终端印出的授权链接即可，会话写进已挂载的 `auth.json` 的 `https://auth.x.ai::`。换 token 仍然要 CLI 能连上 `auth.x.ai`；AAAA 黑洞没钉之前，回环能通、换 token 还是同样的 Connect timeout，文件里不会多出这个槽。
+登录成功后只看槽在不在，不要把 key 打出来：
 
 ```bash
-docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --oauth
-docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock usage --json
+python3 -c 'import json; p="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok/auth.json"; d=json.load(open(p));
+[print(k, "has_key", isinstance(v, dict) and bool(str(v.get("key") or "").strip())) for k,v in d.items() if str(k).startswith("https://auth.x.ai::")]'
 ```
 
-`usage --json` 确认是 SuperGrok，不是 cursor.com。不要跑 `grok update --channel unified`，也不要改 `/usr/local/bin/grok`。
+`has_key True` 就是 SuperGrok 那一槽。容器读的是同一份 `/root/.grok/auth.json`。
+
+`usage --json` 如果打印 `can't show your plan's usage here yet`，那是 1.0.106 在没有后台服务时的固定退出，不读账号。不是没登录，也不是 cursor.com。不要用它判断池子。
+
+镜像把 Debian 注释掉的 `precedence ::ffff:0:0/96 100` 写进容器 `/etc/gai.conf`，让 `getaddrinfo` 先走 IPv4。要等新镜像起来才生效，不改现有 `docker run`。未登录的 `models` 只有 `* grok-4.6` 和 `grok-4.5`。默认模型仍是 `grok-4.7`。登录后如果目录里还是没有，把 `GROK_MCP_DEFAULT_MODEL` 改成 `grok-4.6`。
 
 API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
 
@@ -342,7 +333,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 | `grok_continue` | 继续**这个 `cwd`**里最近一次会话（`--continue`） | `prompt` 及上表。要带和上一轮相同的 `cwd` |
 | `grok_resume` | `--resume` | `session_id`，`prompt` 及上表 |
 | `grok_models` | `grok models`。未登录会报错，并带 `authFile` | 无 |
-| `grok_usage` | `grok usage --json`。legacy 时是 SuperGrok 周池，unified 时是 cursor.com | 无 |
+| `grok_usage` | `grok usage --json`。1.0.106 常直接说 can't show your plan's usage，不读账号。unified 时是 cursor.com | 无 |
 | `grok_sessions` | 列出会话或搜索 | `query`，`limit`，`all`，`cwd` |
 | `grok_review` | 只读审查这个 `cwd` 的 git diff | `focus`，`model`，`effort`，`cwd` |
 

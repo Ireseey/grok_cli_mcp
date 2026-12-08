@@ -58,6 +58,12 @@ RUN set -eu; \
     test -x /usr/local/bin/grok; \
     /usr/local/bin/grok-legacy --version
 
+# Debian comments this out, so getaddrinfo tries AAAA first. A blackholed AAAA
+# is reqwest "Connect: operation timed out" and it never reaches the A record.
+# --net=host shares routes, not this file. The host grok can prefer IPv4 while
+# the container still sits on IPv6.
+RUN printf '\n# grok-cli-mcp: prefer IPv4\nprecedence ::ffff:0:0/96  100\n' >> /etc/gai.conf
+
 ENV PATH="/usr/local/bin:${PATH}" \
     HOME=/root \
     GROK_HOME=/root/.grok \

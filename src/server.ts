@@ -9,7 +9,7 @@ import {
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, describeAuthFile, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, explainLegacyUsage, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -404,7 +404,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       title: "Show Grok plan usage",
       description:
         "Run `grok usage --json` on the selected CLI. " +
-        "With GROK_MCP_CLI=legacy this is the stable binary and reports the grok.com SuperGrok pool, not cursor.com. " +
+        "legacy grok 1.0.106 on the shell route exits with \"can't show your plan's usage here yet\" without reading the account. That is not a logout and not the cursor.com meter. " +
+        "The SuperGrok slot is a non-empty key under https://auth.x.ai:: in auth.json. " +
         "The default unified binary reports the Cursor meter. Does not change which binary a later grok_query uses.",
       inputSchema: {},
     },
@@ -415,14 +416,16 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       } catch (error) {
         return failure(error instanceof Error ? error.message : String(error));
       }
+      const legacyUsage = config.cliChannel === "legacy" ? explainLegacyUsage(`${call.stderr}\n${call.stdout}`) : undefined;
       return asText(
         callPayload(annotateAuth(call), {
           cli: config.cliChannel,
           binary: config.grokBinary,
           hint:
-            config.cliChannel === "legacy"
-              ? "Stable grok-legacy. This JSON is the SuperGrok subscription meter when login is the https://auth.x.ai:: slot."
-              : "Unified grok. This JSON is the Cursor meter, not grok.com SuperGrok. Set GROK_MCP_CLI=legacy to read the other binary.",
+            legacyUsage ??
+            (config.cliChannel === "legacy"
+              ? "Stable grok-legacy. A JSON body here is only the plan meter when the CLI actually printed one. 1.0.106 usually does not. The SuperGrok login is the https://auth.x.ai:: slot."
+              : "Unified grok. This JSON is the Cursor meter, not grok.com SuperGrok. Set GROK_MCP_CLI=legacy to read the other binary."),
         }),
         !call.ok,
       );

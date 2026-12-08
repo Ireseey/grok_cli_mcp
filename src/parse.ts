@@ -229,14 +229,19 @@ export function explainLegacyAuth(authPath: string, oidcHasKey: boolean): string
     );
   }
   return (
-    `${authPath} 没有 https://auth.x.ai::。GROK_MCP_CLI=legacy 时用稳定版登录，不要用统一版：` +
-    "`docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --device-auth`。" +
-    "若这句是 `https://auth.x.ai/oauth2/device/code` 的 Connect operation timed out，那是 TCP 没连上解析出来的地址，不是没挂载。浏览器 GET 这个路径是 405 Allow: POST，CLI 本来就 POST，不要把它当成服务挂了。" +
-    "先对比容器和宿主机的 getent ahostsv4/ahostsv6 与 curl -4/curl -6。只有 AAAA 连不上或解析到 198.18.0.0/15 才按这个修。不要加 HTTPS_PROXY，也不要写 172.17.0.1（--net=host 下那不是出口）。" +
-    "device-auth 仍连不上时用 loopback，不要换成统一版 login：" +
-    "`docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --oauth`。" +
-    "--oauth 绑在 127.0.0.1，--net=host 下宿主机浏览器打得开。换 token 仍要能连上 auth.x.ai，所以 AAAA 黑洞要先钉可用的 A。成功后 `grok-legacy usage --json` 应是 SuperGrok，不是 cursor.com。" +
-    "同一份 auth.json 可以留下 cursor::session。不要加空的 XAI_API_KEY，也不要 grok update --channel unified：那只换成 2.x TUI，不把 SuperGrok 周池交给新二进制。"
+    `${authPath} 没有 https://auth.x.ai::。不要在容器里死磕 login：宿主机 grok 1.0.106 能打出 device code 时，容器里的 Connect timeout 是容器进程自己的 TCP，不是没挂载，也不是 usage 失败。` +
+    "停掉正在等授权的那次登录（它如果没设 GROK_HOME，写的是 ~/.grok，不是挂进容器的那份目录）。在宿主机用同一只 1.0.106，把 GROK_HOME 指到 -v 左边的目录：" +
+    '`GROK_HOME="<挂到 /root/.grok 的宿主机目录>" NO_OPEN_BROWSER=1 grok --leader-socket /tmp/grok-host-login.sock login`。' +
+    "不要用容器里的 /usr/local/bin/grok，也不要 grok update --channel unified。" +
+    "1.0.106 的 `usage --json` 在没有后台服务时不读账号，固定打印 can't show your plan's usage here yet。这句不是未登录，也不是 cursor.com。确认只看 auth.json 里 https://auth.x.ai:: 的 key 非空，不要把值打出来。"
+  );
+}
+
+export function explainLegacyUsage(stderr: string): string | undefined {
+  if (!/can't show your plan's usage here yet/i.test(stderr)) return undefined;
+  return (
+    "grok 1.0.106 走 shell 路由时，`usage` 不读账号，直接退出。这句不是未登录，也不是 cursor.com。" +
+    "SuperGrok 只看 auth.json 的 https://auth.x.ai:: 槽里 key 非空。不要打印这个值，也不要 grok update --channel unified。"
   );
 }
 

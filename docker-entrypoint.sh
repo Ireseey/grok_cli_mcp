@@ -80,9 +80,10 @@ case "${GROK_MCP_CLI:-unified}" in
       /usr/local/bin/legacy-auth-net.sh || echo "grok-cli-mcp: legacy auth preflight failed; continuing" >&2
     fi
     if [ ! -f "$grok_home/auth.json" ] || ! grep -q 'https://auth.x.ai::' "$grok_home/auth.json"; then
-      echo "grok-cli-mcp: legacy mode bills SuperGrok. Login with /usr/local/bin/grok-legacy --leader-socket \$GROK_LEADER_SOCKET login --device-auth" >&2
-      echo "grok-cli-mcp: if that POST to https://auth.x.ai/oauth2/device/code times out, do not add HTTPS_PROXY and do not use 172.17.0.1. On --net=host the loopback login is: /usr/local/bin/grok-legacy --leader-socket \$GROK_LEADER_SOCKET login --oauth" >&2
-      echo "grok-cli-mcp: do not run grok update --channel unified on grok-legacy. That swaps in the 2.x TUI and does not move SuperGrok billing. Do not replace /usr/local/bin/grok." >&2
+      echo "grok-cli-mcp: legacy mode bills SuperGrok. If container login times out, stop and use the host grok 1.0.106." >&2
+      echo "grok-cli-mcp: GROK_HOME must be the directory mounted at /root/.grok. Then: grok --leader-socket /tmp/grok-host-login.sock login" >&2
+      echo "grok-cli-mcp: usage --json does not read the account on 1.0.106. Check the https://auth.x.ai:: slot and do not print the key." >&2
+      echo "grok-cli-mcp: do not run grok update --channel unified on grok-legacy. Do not replace /usr/local/bin/grok." >&2
     fi
     ;;
 esac

@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, buildUsageArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, LEGACY_BINARY, UNIFIED_BINARY, loadConfig } from "../src/config.js";
-import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
+import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, explainLegacyUsage, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -275,9 +275,14 @@ test("legacy channel selects grok-legacy and leaves a custom binary alone", () =
   assert.equal(unified.cliChannel, "unified");
   assert.equal(unified.grokBinary, UNIFIED_BINARY);
   assert.deepEqual(buildUsageArgs(), ["--no-leader", "usage", "--json"]);
-  assert.match(explainLegacyAuth("/root/.grok/auth.json", false), /grok-legacy/);
-  assert.match(explainLegacyAuth("/root/.grok/auth.json", false), /login --oauth/);
+  assert.match(explainLegacyAuth("/root/.grok/auth.json", false), /1\.0\.106/);
+  assert.match(explainLegacyAuth("/root/.grok/auth.json", false), /GROK_HOME/);
   assert.match(explainLegacyAuth("/root/.grok/auth.json", true), /SuperGrok/);
+  assert.match(
+    explainLegacyUsage("Error: `grok usage` can't show your plan's usage here yet. Run /usage inside grok instead.") ?? "",
+    /不读账号/,
+  );
+  assert.equal(explainLegacyUsage("ok"), undefined);
   const legacyDefault = loadConfig({ GROK_MCP_CLI: "legacy", GROK_BINARY: UNIFIED_BINARY });
   assert.equal(legacyDefault.defaultModel, "grok-4.7");
   assert.match(legacyDefault.warnings.join("\n"), /GROK_MCP_DEFAULT_MODEL=grok-4\.6/);
