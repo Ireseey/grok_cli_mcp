@@ -1,0 +1,322 @@
+[
+  {
+    "name": ".gitignore",
+    "path": ".gitignore",
+    "sha": "d218143954d25ff689dc8149c3111f970d497c04",
+    "size": 51,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.gitignore?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.gitignore",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/d218143954d25ff689dc8149c3111f970d497c04",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/.gitignore",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.gitignore?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/d218143954d25ff689dc8149c3111f970d497c04",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.gitignore"
+    }
+  },
+  {
+    "name": ".grok",
+    "path": ".grok",
+    "sha": "abfdbf960f48873589b984a75968382d40f387d6",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.grok?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/.grok",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/abfdbf960f48873589b984a75968382d40f387d6",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.grok?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/abfdbf960f48873589b984a75968382d40f387d6",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/.grok"
+    }
+  },
+  {
+    "name": ".node_modules.lock",
+    "path": ".node_modules.lock",
+    "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.node_modules.lock?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.node_modules.lock",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/.node_modules.lock",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.node_modules.lock?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.node_modules.lock"
+    }
+  },
+  {
+    "name": ".prettierrc",
+    "path": ".prettierrc",
+    "sha": "bccee911b6b0dac9051d360fbc5e0a6303eed8fb",
+    "size": 90,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.prettierrc?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.prettierrc",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bccee911b6b0dac9051d360fbc5e0a6303eed8fb",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/.prettierrc",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/.prettierrc?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bccee911b6b0dac9051d360fbc5e0a6303eed8fb",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/.prettierrc"
+    }
+  },
+  {
+    "name": "AGENTS.md",
+    "path": "AGENTS.md",
+    "sha": "bec0e5ba62ff27eb87935d541661647f06d9346b",
+    "size": 19005,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/AGENTS.md?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/AGENTS.md",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bec0e5ba62ff27eb87935d541661647f06d9346b",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/AGENTS.md",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/AGENTS.md?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bec0e5ba62ff27eb87935d541661647f06d9346b",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/AGENTS.md"
+    }
+  },
+  {
+    "name": "artifacts",
+    "path": "artifacts",
+    "sha": "5e58a4aa25b303108acf0f4d54d3011c3bc05975",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/artifacts?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/artifacts",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/5e58a4aa25b303108acf0f4d54d3011c3bc05975",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/artifacts?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/5e58a4aa25b303108acf0f4d54d3011c3bc05975",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/artifacts"
+    }
+  },
+  {
+    "name": "attachments",
+    "path": "attachments",
+    "sha": "cb4610e98064a674dfde2a05e9146026b12cf354",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/attachments?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/attachments",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/cb4610e98064a674dfde2a05e9146026b12cf354",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/attachments?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/cb4610e98064a674dfde2a05e9146026b12cf354",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/attachments"
+    }
+  },
+  {
+    "name": "eslint.config.mjs",
+    "path": "eslint.config.mjs",
+    "sha": "bfc3c2560b42997c103f92bb5b681ce46163eb0c",
+    "size": 1277,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/eslint.config.mjs?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/eslint.config.mjs",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bfc3c2560b42997c103f92bb5b681ce46163eb0c",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/eslint.config.mjs",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/eslint.config.mjs?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/bfc3c2560b42997c103f92bb5b681ce46163eb0c",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/eslint.config.mjs"
+    }
+  },
+  {
+    "name": "grok-cli-mcp",
+    "path": "grok-cli-mcp",
+    "sha": "269e0473c2ae7e74555d3b54987af69f55a91b08",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/grok-cli-mcp?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/grok-cli-mcp",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/269e0473c2ae7e74555d3b54987af69f55a91b08",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/grok-cli-mcp?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/269e0473c2ae7e74555d3b54987af69f55a91b08",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/grok-cli-mcp"
+    }
+  },
+  {
+    "name": "migrations",
+    "path": "migrations",
+    "sha": "281e531fc6383e1a2a302223472f3329dbdb3e9f",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/migrations?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/migrations",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/281e531fc6383e1a2a302223472f3329dbdb3e9f",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/migrations?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/281e531fc6383e1a2a302223472f3329dbdb3e9f",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/migrations"
+    }
+  },
+  {
+    "name": "package-lock.json",
+    "path": "package-lock.json",
+    "sha": "b6432638b56727d1e822e1d1d8ca6a5b76375adc",
+    "size": 261937,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/package-lock.json?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/package-lock.json",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/b6432638b56727d1e822e1d1d8ca6a5b76375adc",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/package-lock.json",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/package-lock.json?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/b6432638b56727d1e822e1d1d8ca6a5b76375adc",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/package-lock.json"
+    }
+  },
+  {
+    "name": "package.json",
+    "path": "package.json",
+    "sha": "49eabdcb9ded18176198d77774444e65122b4efa",
+    "size": 3542,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/package.json?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/package.json",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/49eabdcb9ded18176198d77774444e65122b4efa",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/package.json",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/package.json?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/49eabdcb9ded18176198d77774444e65122b4efa",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/package.json"
+    }
+  },
+  {
+    "name": "public",
+    "path": "public",
+    "sha": "9f0f2141e9dd282494483984389954ab9cd9f2ad",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/public?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/public",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/9f0f2141e9dd282494483984389954ab9cd9f2ad",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/public?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/9f0f2141e9dd282494483984389954ab9cd9f2ad",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/public"
+    }
+  },
+  {
+    "name": "screenshots",
+    "path": "screenshots",
+    "sha": "d564d0bc3dd917926892c55e3706cc116d5b165e",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/screenshots?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/screenshots",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/d564d0bc3dd917926892c55e3706cc116d5b165e",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/screenshots?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/d564d0bc3dd917926892c55e3706cc116d5b165e",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/screenshots"
+    }
+  },
+  {
+    "name": "scripts",
+    "path": "scripts",
+    "sha": "6d66c003f8e5262e1b30e02547fd9564fc2e67e1",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/scripts?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/scripts",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/6d66c003f8e5262e1b30e02547fd9564fc2e67e1",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/scripts?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/6d66c003f8e5262e1b30e02547fd9564fc2e67e1",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/scripts"
+    }
+  },
+  {
+    "name": "server",
+    "path": "server",
+    "sha": "2d4cfc78f759f4a941a9528cabd11f1b244c6560",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/server?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/server",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/2d4cfc78f759f4a941a9528cabd11f1b244c6560",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/server?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/2d4cfc78f759f4a941a9528cabd11f1b244c6560",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/server"
+    }
+  },
+  {
+    "name": "src",
+    "path": "src",
+    "sha": "9f7233d582ddfa710b6467888bb8357fb6c2cd7e",
+    "size": 0,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/src?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/tree/main/src",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/9f7233d582ddfa710b6467888bb8357fb6c2cd7e",
+    "download_url": null,
+    "type": "dir",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/src?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/trees/9f7233d582ddfa710b6467888bb8357fb6c2cd7e",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/tree/main/src"
+    }
+  },
+  {
+    "name": "tsconfig.json",
+    "path": "tsconfig.json",
+    "sha": "88b15efc8660413c4937067a6f621ebd171c5964",
+    "size": 722,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/tsconfig.json?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/tsconfig.json",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/88b15efc8660413c4937067a6f621ebd171c5964",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/tsconfig.json",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/tsconfig.json?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/88b15efc8660413c4937067a6f621ebd171c5964",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/tsconfig.json"
+    }
+  },
+  {
+    "name": "vercel.json",
+    "path": "vercel.json",
+    "sha": "1c00aa58be1fc08fc0ef50cedbf813a8bc3f4cb6",
+    "size": 70,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/vercel.json?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/vercel.json",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/1c00aa58be1fc08fc0ef50cedbf813a8bc3f4cb6",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/vercel.json",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/vercel.json?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/1c00aa58be1fc08fc0ef50cedbf813a8bc3f4cb6",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/vercel.json"
+    }
+  },
+  {
+    "name": "vite.config.ts",
+    "path": "vite.config.ts",
+    "sha": "f0aa67ddb6b5067c5aece4678259caa57638aa5a",
+    "size": 6750,
+    "url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/vite.config.ts?ref=main",
+    "html_url": "https://github.com/Ireseey/grok_cli_mcp/blob/main/vite.config.ts",
+    "git_url": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/f0aa67ddb6b5067c5aece4678259caa57638aa5a",
+    "download_url": "https://raw.githubusercontent.com/Ireseey/grok_cli_mcp/main/vite.config.ts",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/Ireseey/grok_cli_mcp/contents/vite.config.ts?ref=main",
+      "git": "https://api.github.com/repos/Ireseey/grok_cli_mcp/git/blobs/f0aa67ddb6b5067c5aece4678259caa57638aa5a",
+      "html": "https://github.com/Ireseey/grok_cli_mcp/blob/main/vite.config.ts"
+    }
+  }
+]
