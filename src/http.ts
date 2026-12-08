@@ -7,7 +7,8 @@ import type { AppConfig } from "./config.js";
 import { cursorAuthKind } from "./parse.js";
 import { sanitizeChildEnv } from "./runner.js";
 import { createGrokMcpServer } from "./server.js";
-import { bridgeConfigured, registerOpenAi } from "./openai.js";
+import { bridgeConfigured, poolMode, registerOpenAi, uiConfigured } from "./openai.js";
+import { registerUi } from "./ui.js";
 
 export async function startHttp(config: AppConfig): Promise<Server> {
   const jsonResponse = process.env.GROK_MCP_HTTP_JSON === "1";
@@ -46,10 +47,13 @@ export async function startHttp(config: AppConfig): Promise<Server> {
       bwrapNamespaces: namespaces !== "0" && namespaces !== "false" && namespaces !== "no",
       apiKey: Boolean(child.XAI_API_KEY?.trim()),
       bridge: bridgeConfigured(),
+      ui: uiConfigured(),
+      pool: poolMode(),
     });
   });
 
   registerOpenAi(app, config);
+  registerUi(app, config);
 
   const handle = async (
     req: express.Request,
@@ -88,7 +92,7 @@ export async function startHttp(config: AppConfig): Promise<Server> {
   const shown =
     address && typeof address === "object" ? `${config.host}:${address.port}` : `${config.host}:${config.port}`;
   console.error(
-    `grok-cli-mcp http ready http://${shown}/mcp health=http://${shown}/healthz model=${config.defaultModel} effort=${config.defaultEffort} sse=${!jsonResponse} bridge=${bridgeConfigured() ? "on" : "off"}`,
+    `grok-cli-mcp http ready http://${shown}/mcp health=http://${shown}/healthz ui=http://${shown}/ui model=${config.defaultModel} effort=${config.defaultEffort} sse=${!jsonResponse} bridge=${bridgeConfigured() ? "on" : "off"} pool=${poolMode()}`,
   );
   return server;
 }

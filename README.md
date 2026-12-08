@@ -184,28 +184,34 @@ API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included 
 
 ## OpenAI 兼容
 
-只在 `GROK_MCP_TRANSPORT=http` 时挂上。没设 `BRIDGE_ADMIN_KEY` 时这三个路径返回 503，不对外开着。在现有 `docker run` 上追加这一行，值自己生成，不要写进仓库：
+只在 `GROK_MCP_TRANSPORT=http` 时挂上。在现有 `docker run` 上追加这两行，值自己生成，不要写进仓库：
 
 ```bash
 -e BRIDGE_ADMIN_KEY="$(openssl rand -hex 24)"
+-e BRIDGE_API_KEY="gsb-$(openssl rand -hex 16)"
 ```
+
+`BRIDGE_ADMIN_KEY` 只开管理页 `http://127.0.0.1:<端口>/ui`。端口是 `GROK_MCP_PORT`，默认 `8080`。`--net=host` 时没有 `-p`，直接开这个地址，填管理密钥。
+
+`BRIDGE_API_KEY` 是池密钥，建议 `gsb-` 开头。调用方拿它访问 `/v1/*`，不要拿去当 `XAI_API_KEY`。两把都设了之后，管理密钥不能再调 `/v1`。没设池密钥时，`/v1` 仍认 `BRIDGE_ADMIN_KEY`，已经在用的客户端不用改。
 
 | 路径 | 作用 |
 | --- | --- |
+| `GET /ui` | 管理页。Bearer 或页面里填 `BRIDGE_ADMIN_KEY`。可看状态、复制池密钥、试一句、看 `usage` |
 | `POST /v1/chat/completions` | OpenAI Chat Completions。`messages` 收成一轮 `grok -p` |
 | `POST /v1/responses` | OpenAI Responses。`input` 是字符串或消息数组 |
 | `GET /v1/models` | 只列出服务器默认模型 |
 
-请求头 `Authorization: Bearer <BRIDGE_ADMIN_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用 `GROK_MCP_DEFAULT_MODEL`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。
+请求头 `Authorization: Bearer <BRIDGE_API_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用 `GROK_MCP_DEFAULT_MODEL`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/chat/completions \
-  -H "Authorization: Bearer $BRIDGE_ADMIN_KEY" \
+  -H "Authorization: Bearer $BRIDGE_API_KEY" \
   -H "content-type: application/json" \
   -d '{"model":"grok-4.7","messages":[{"role":"user","content":"ping"}]}'
 ```
 
-空的 `BRIDGE_ADMIN_KEY` 会被丢掉，桥保持关闭。不要把这个值和 `XAI_API_KEY` 混用。
+空的 `BRIDGE_ADMIN_KEY` 和空的 `BRIDGE_API_KEY` 都会被丢掉。两把都空着时 `/v1/*` 返回 503，`/ui` 进不去。不要把这两个值和 `XAI_API_KEY` 混用。
 
 ## 未登录
 
@@ -506,7 +512,8 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_PORT` | `8080` | 仅 `http`。容器内端口，对应 `-p` 右边那个数 |
 | `PORT` | 不单独设 | 没写 `GROK_MCP_PORT` 时才用它当端口。有些平台会自己注入 `PORT` |
 | `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
-| `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。OpenAI 兼容接口的 Bearer 密钥。生成：`openssl rand -hex 24`。不设或空字符串则 `/v1/*` 关闭。不要当成 `XAI_API_KEY` |
+| `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。管理页 `/ui` 的密钥。生成：`openssl rand -hex 24`。不设或空字符串则页面接口 503。设了 `BRIDGE_API_KEY` 之后，这把密钥不能调 `/v1`。不要当成 `XAI_API_KEY` |
+| `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 的 Bearer。不设时 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉 |
 | `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 调用没写 `model` 时的 `-m`。不是只能填 4.7：`grok models` 里任何一个 id 都可以，例如 `grok-4.6`。2026-12-08 没有更新的旗舰，所以默认仍钉 `grok-4.7`，不跟着星号走。没有名为 `latest` 的 id。非法字符串会退回 `grok-4.7`，并在 stderr 警告 |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |

@@ -7,12 +7,29 @@ import { executeGrok } from "./runner.js";
 type ChatMessage = { role?: string; content?: unknown };
 type Json = Record<string, unknown>;
 
-export function bridgeConfigured(): boolean {
-  return bridgeKey().length > 0;
+export function adminKey(): string {
+  return (process.env.BRIDGE_ADMIN_KEY ?? "").trim();
 }
 
-function bridgeKey(): string {
-  return (process.env.BRIDGE_ADMIN_KEY ?? "").trim();
+/** Pool bearer. When unset, /v1 keeps accepting the admin key so older containers still work. */
+export function poolKey(): string {
+  const api = (process.env.BRIDGE_API_KEY ?? "").trim();
+  if (api) return api;
+  return adminKey();
+}
+
+export function poolMode(): "api" | "admin" | "off" {
+  if ((process.env.BRIDGE_API_KEY ?? "").trim()) return "api";
+  if (adminKey()) return "admin";
+  return "off";
+}
+
+export function bridgeConfigured(): boolean {
+  return poolKey().length > 0;
+}
+
+export function uiConfigured(): boolean {
+  return adminKey().length > 0;
 }
 
 function safeEqual(left: string, right: string): boolean {
@@ -23,19 +40,18 @@ function safeEqual(left: string, right: string): boolean {
 }
 
 export function requireBridgeAuth(req: Request, res: Response, next: NextFunction): void {
-  const expected = bridgeKey();
+  const expected = poolKey();
   if (!expected) {
     res.status(503).json({
       error: {
-        message: "BRIDGE_ADMIN_KEY is unset. The OpenAI bridge stays off until that env is a non-empty secret.",
+        message: "Bridge is off. Set BRIDGE_API_KEY, or BRIDGE_ADMIN_KEY when the pool key is unset.",
         type: "server_error",
         code: "bridge_disabled",
       },
     });
     return;
   }
-  const header = req.header("authorization") ?? "";
-  const presented = /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, "").trim() : "";
+  const presented = bearer(req);
   if (!presented || !safeEqual(presented, expected)) {
     res.status(401).json({
       error: { message: "Invalid API key.", type: "invalid_request_error", code: "invalid_api_key" },
@@ -43,6 +59,25 @@ export function requireBridgeAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
   next();
+}
+
+export function requireAdminAuth(req: Request, res: Response, next: NextFunction): void {
+  const expected = adminKey();
+  if (!expected) {
+    res.status(503).json({ ok: false, error: "BRIDGE_ADMIN_KEY is unset" });
+    return;
+  }
+  const presented = bearer(req);
+  if (!presented || !safeEqual(presented, expected)) {
+    res.status(401).json({ ok: false, error: "invalid admin key" });
+    return;
+  }
+  next();
+}
+
+function bearer(req: Request): string {
+  const header = req.header("authorization") ?? "";
+  return /^bearer\s+/i.test(header) ? header.replace(/^bearer\s+/i, "").trim() : "";
 }
 
 export function textOf(content: unknown): string {
@@ -110,7 +145,7 @@ function openAiError(res: Response, status: number, message: string, type: strin
   res.status(status).json({ error: { message, type, code } });
 }
 
-async function runTurn(config: AppConfig, body: Json): Promise<{ text: string; model: string; effort: Effort }> {
+export async function completeTurn(config: AppConfig, body: Json): Promise<{ text: string; model: string; effort: Effort }> {
   const prompt = promptFromBody(body);
   if (!prompt) throw Object.assign(new Error("messages or input is empty"), { status: 400, code: "invalid_prompt" });
   const model = requestedModel(body, config.defaultModel);
@@ -187,7 +222,7 @@ export function registerOpenAi(app: import("express").Express, config: AppConfig
     const body = (req.body ?? {}) as Json;
     let turn: { text: string; model: string };
     try {
-      turn = await runTurn(config, body);
+      turn = await completeTurn(config, body);
     } catch (error) {
       const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 500;
       const code = error && typeof error === "object" && "code" in error ? String(error.code) : "internal_error";
@@ -225,7 +260,7 @@ export function registerOpenAi(app: import("express").Express, config: AppConfig
     const body = (req.body ?? {}) as Json;
     let turn: { text: string; model: string };
     try {
-      turn = await runTurn(config, body);
+      turn = await completeTurn(config, body);
     } catch (error) {
       const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 500;
       const code = error && typeof error === "object" && "code" in error ? String(error.code) : "internal_error";
