@@ -4,7 +4,7 @@
 
 这不是 Grok Build 桌面编辑器（Agents Window，原 Cursor）。两套分开安装，可以同时留着，需要哪个用哪个。这只镜像只跑终端二进制，不下载、也不启动桌面编辑器。
 
-没传 `model` 时固定 `-m grok-4.7`，没传 `effort` 时固定 `--effort high`。这就是 TUI 右下角的 **Grok 4.7 (high)**。
+没传 `model` 时，统一版固定 `-m grok-4.7`、`--effort high`。`GROK_MCP_CLI=legacy` 时 `grok-4.7` 会被改成 `grok-4.6`：稳定版 `1.0.106` 报 `unknown model id`，`grok models` 里带星号的是 `grok-4.6`，另外还有 `grok-4.5`。不用改 `docker run` 里的那一行。
 
 ## 目录
 
@@ -126,11 +126,9 @@ docker exec GrokMCP /usr/local/bin/grok --version
 
 镜像里 TUI 已经是 `/usr/local/bin/grok`，默认不动。`/usr/local/bin/grok-legacy` 留着，是因为只有它把登录写进 `https://auth.x.ai::` 并扣 SuperGrok 周池。对它跑 `grok update --channel unified` 会换成 TUI。文件还在，但 TUI 的 `whoami` 认的是 `cursor::session` 里的 accessToken，不把这个槽的 `key` 当成自己的会话，用量仍在 cursor.com 的 included usage。这和共用 SuperGrok 相反。
 
-要继续用现在这份 SuperGrok、又不改新版二进制，用下面的兼容开关。合并账号会取消旧的 SuperGrok，那是另一条路。
-
 ## SuperGrok 兼容
 
-新版 `/usr/local/bin/grok` 保持默认，仍然记 cursor.com。镜像另外放了稳定版 `/usr/local/bin/grok-legacy`（`https://x.ai/cli/install.sh` 的 stable，当前 `1.0.106`，没有 `[unified]`）。这只才把登录写进 `https://auth.x.ai::`，用量走 grok.com 的 SuperGrok 周池。
+镜像里 TUI 已经是 `/usr/local/bin/grok`，默认不动，仍然记 cursor.com。`/usr/local/bin/grok-legacy` 是 `https://x.ai/cli/install.sh` 的 stable，当前 `1.0.106`，没有 `[unified]`。只有这只把登录写进 `https://auth.x.ai::`，用量走 grok.com 的 SuperGrok 周池。对它跑 `grok update --channel unified` 会换成 TUI，不把周池交给新二进制。
 
 在现有 `docker run` **只加一行**，挂载和原来的 `-e` 都不用改：
 
@@ -138,16 +136,11 @@ docker exec GrokMCP /usr/local/bin/grok --version
 -e GROK_MCP_CLI=legacy
 ```
 
-宿主机 `grok 1.0.106` 已经能打出 device code 时，不要再在容器里跑 `login --device-auth`。两边是同一只构建。宿主机进程的 POST 成功，容器进程对同一个 URL 报 `Connect: operation timed out`。`--net=host` 只共享路由，不共享宿主机 shell 的环境，也不共享 `/etc/resolv.conf` 和 `/etc/gai.conf`。这不是没挂载，也不是这个 URL 该改成 GET。
+### 稳定版登录
 
-`docker exec` 不会带上宿主机 shell 里的 `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY`。这只二进制会读这三个变量。先对比，不要猜一个代理，也不要写 `172.17.0.1`：
+已经验证：容器里 `grok-legacy login --device-auth` 会在 `https://auth.x.ai/oauth2/device/code` 上 `Connect: operation timed out`。宿主机同一只 `grok 1.0.106` 能打出 device code。不要在容器里再登，也不要改成 `/usr/local/bin/grok`。
 
-```bash
-env | grep -i proxy | sort
-docker exec GrokMCP env | grep -i proxy | sort
-```
-
-没有这些变量时，用宿主机这只已经能连上的 `grok` 登录。`GROK_HOME` 必须是 `-v` 左边那个目录。容器是 root 在写这份目录，宿主机用户再写会 `Failed to save credentials: Permission denied (os error 13)`。先改所有者，不要改 `docker run`，也不要 chmod 777：
+`GROK_HOME` 必须是 `-v` 左边那个目录。没设的话写进 `~/.grok`，容器挂的不是这份。容器若用 root 写过这个目录，宿主机再写会 `Failed to save credentials: Permission denied (os error 13)`。先改所有者，不要改 `docker run`，也不要 chmod 777：
 
 ```bash
 sudo chown -R "$(id -u):$(id -g)" "/home/iresee/Partition/Docker/GrokMCP/Grok/.grok"
@@ -157,9 +150,9 @@ GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
   grok --leader-socket /tmp/grok-host-login.sock login
 ```
 
-`grok -v` 必须是 `1.0.106`，不能带 `[unified]`。浏览器打开终端印出的 device 链接。不要把验证码发给别人。不要用容器里的 `/usr/local/bin/grok`，也不要 `grok update --channel unified`。
+`grok -v` 必须是 `1.0.106`，不能带 `[unified]`。浏览器打开终端印出的 device 链接。不要把验证码发给别人。不要 `grok update --channel unified`。
 
-登录成功后只看槽在不在，不要把 key 打出来：
+登录成功只看槽，不要把 key 打出来：
 
 ```bash
 python3 -c 'import json; p="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok/auth.json"; d=json.load(open(p));
@@ -168,9 +161,13 @@ python3 -c 'import json; p="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok/aut
 
 `has_key True` 就是 SuperGrok 那一槽。容器读的是同一份 `/root/.grok/auth.json`。
 
-`usage --json` 如果打印 `can't show your plan's usage here yet`，那是 1.0.106 在没有后台服务时的固定退出，不读账号。不是没登录，也不是 cursor.com。不要用它判断池子。
+这只是终端 CLI，不是 `api.x.ai`。`/ui` 和 `/v1/chat/completions` 都是把消息交给 `grok-legacy -p`。页面上发一句有回复，就说明这条 CLI 通路是通的。账和直接调 Grok API 不是同一份。
 
-镜像把 Debian 注释掉的 `precedence ::ffff:0:0/96 100` 写进容器 `/etc/gai.conf`，让 `getaddrinfo` 先走 IPv4。要等新镜像起来才生效，不改现有 `docker run`。未登录的 `models` 只有 `* grok-4.6` 和 `grok-4.5`。默认模型仍是 `grok-4.7`。登录后如果目录里还是没有，把 `GROK_MCP_DEFAULT_MODEL` 改成 `grok-4.6`。
+`grok usage --json` 在 1.0.106 上固定打印 `can't show your plan's usage here yet`，不读账号。不能用它判断通不通。页面不再调用它。
+
+`Couldn't set model 'grok-4.7': unknown model id` 是稳定版目录里没有这个 id。`grok models` 带星号的是 `grok-4.6`，另外有 `grok-4.5`。进程会把 `grok-4.7` 改成 `grok-4.6` 再调 CLI，不用改 `docker run`。统一版二进制仍用 `grok-4.7`。
+
+镜像把 Debian 注释掉的 `precedence ::ffff:0:0/96 100` 写进容器 `/etc/gai.conf`，让 `getaddrinfo` 先走 IPv4。要等新镜像起来才生效。
 
 API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
 
@@ -189,12 +186,12 @@ API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included 
 
 | 路径 | 作用 |
 | --- | --- |
-| `GET /ui` | 管理页。Bearer 或页面里填 `BRIDGE_ADMIN_KEY`。可看状态、复制池密钥、试一句、看 `usage` |
+| `GET /ui` | 管理页。Bearer 或页面里填 `BRIDGE_ADMIN_KEY`。看登录槽、选 `grok models` 里的模型、发一句给 CLI。不调用 `grok usage` |
 | `POST /v1/chat/completions` | OpenAI Chat Completions。`messages` 收成一轮 `grok -p` |
 | `POST /v1/responses` | OpenAI Responses。`input` 是字符串或消息数组 |
 | `GET /v1/models` | 只列出服务器默认模型 |
 
-请求头 `Authorization: Bearer <BRIDGE_API_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用 `GROK_MCP_DEFAULT_MODEL`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。
+请求头 `Authorization: Bearer <BRIDGE_API_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用服务器默认模型。legacy 上 `grok-4.7` 会被改成 `grok-4.6`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。这不是 `api.x.ai`。
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/chat/completions \
@@ -506,7 +503,7 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
 | `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。管理页 `/ui` 的密钥。生成：`openssl rand -hex 24`。不设或空字符串则页面接口 503。设了 `BRIDGE_API_KEY` 之后，这把密钥不能调 `/v1`。不要当成 `XAI_API_KEY` |
 | `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 的 Bearer。不设时 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉 |
-| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 调用没写 `model` 时的 `-m`。不是只能填 4.7：`grok models` 里任何一个 id 都可以，例如 `grok-4.6`。2026-12-08 没有更新的旗舰，所以默认仍钉 `grok-4.7`，不跟着星号走。没有名为 `latest` 的 id。非法字符串会退回 `grok-4.7`，并在 stderr 警告 |
+| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 统一版调用没写 `model` 时的 `-m`。`GROK_MCP_CLI=legacy` 时这个值如果是 `grok-4.7`，会改成 `grok-4.6`，因为 1.0.106 报 unknown model id。别的 id 原样传递，例如 `grok-4.5`。不用改 docker run |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 一次 `grok` 子进程最多跑多久，毫秒。到点杀掉。`high` / `xhigh` 时客户端超时不要短于这个数 |

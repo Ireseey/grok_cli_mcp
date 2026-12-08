@@ -1,7 +1,7 @@
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { buildHeadlessArgs } from "./argv.js";
-import { isEffort, isModelId, type AppConfig, type Effort } from "./config.js";
+import { isEffort, isModelId, modelForCli, type AppConfig, type Effort } from "./config.js";
 import { executeGrok } from "./runner.js";
 
 type ChatMessage = { role?: string; content?: unknown };
@@ -125,10 +125,10 @@ export function promptFromBody(body: Json): string {
   return "";
 }
 
-function requestedModel(body: Json, fallback: string): string {
+function requestedModel(body: Json, config: AppConfig): string {
   const raw = typeof body.model === "string" ? body.model.trim() : "";
-  if (raw && isModelId(raw) && /^(grok|composer)/i.test(raw)) return raw;
-  return fallback;
+  const chosen = raw && isModelId(raw) && /^(grok|composer)/i.test(raw) ? raw : config.defaultModel;
+  return modelForCli(config.cliChannel, chosen);
 }
 
 function requestedEffort(body: Json, fallback: Effort): Effort {
@@ -148,7 +148,7 @@ function openAiError(res: Response, status: number, message: string, type: strin
 export async function completeTurn(config: AppConfig, body: Json): Promise<{ text: string; model: string; effort: Effort }> {
   const prompt = promptFromBody(body);
   if (!prompt) throw Object.assign(new Error("messages or input is empty"), { status: 400, code: "invalid_prompt" });
-  const model = requestedModel(body, config.defaultModel);
+  const model = requestedModel(body, config);
   const effort = requestedEffort(body, config.defaultEffort);
   const built = buildHeadlessArgs({ prompt, model, effort }, config);
   const call = await executeGrok(config, built.args, {

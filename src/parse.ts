@@ -245,6 +245,19 @@ export function explainLegacyUsage(stderr: string): string | undefined {
   );
 }
 
+export function parseModelIds(text: string): { ids: string[]; starred?: string } {
+  const ids: string[] = [];
+  let starred: string | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*([*-])\s+([A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127})\b/);
+    if (!match) continue;
+    const id = match[2];
+    if (!ids.includes(id)) ids.push(id);
+    if (match[1] === "*" && !starred) starred = id;
+  }
+  return { ids, starred };
+}
+
 export function explainBwrapFailure(stderr: string): string | undefined {
   if (!/Creating new namespace failed|No permissions to creating new namespace|bwrap exec failed/i.test(stderr)) {
     return undefined;

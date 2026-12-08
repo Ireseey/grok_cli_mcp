@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, buildUsageArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, LEGACY_BINARY, UNIFIED_BINARY, loadConfig } from "../src/config.js";
-import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, explainLegacyUsage, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
+import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, explainLegacyUsage, parseGrokOutput, parseModelIds, cursorAuthKind } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -283,9 +283,22 @@ test("legacy channel selects grok-legacy and leaves a custom binary alone", () =
     /不读账号/,
   );
   assert.equal(explainLegacyUsage("ok"), undefined);
-  const legacyDefault = loadConfig({ GROK_MCP_CLI: "legacy", GROK_BINARY: UNIFIED_BINARY });
-  assert.equal(legacyDefault.defaultModel, "grok-4.7");
-  assert.match(legacyDefault.warnings.join("\n"), /GROK_MCP_DEFAULT_MODEL=grok-4\.6/);
+  const legacyDefault = loadConfig({
+    GROK_MCP_CLI: "legacy",
+    GROK_BINARY: UNIFIED_BINARY,
+    GROK_MCP_DEFAULT_MODEL: "grok-4.7",
+  });
+  assert.equal(legacyDefault.defaultModel, "grok-4.6");
+  assert.match(legacyDefault.warnings.join("\n"), /unknown model id/);
+  const legacyOther = loadConfig({
+    GROK_MCP_CLI: "legacy",
+    GROK_BINARY: UNIFIED_BINARY,
+    GROK_MCP_DEFAULT_MODEL: "grok-4.5",
+  });
+  assert.equal(legacyOther.defaultModel, "grok-4.5");
+  const listed = parseModelIds("Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n");
+  assert.deepEqual(listed.ids, ["grok-4.6", "grok-4.5"]);
+  assert.equal(listed.starred, "grok-4.6");
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {
