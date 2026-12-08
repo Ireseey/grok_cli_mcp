@@ -1,0 +1,154 @@
+2026-12-08T01:46:28.1999618Z Current runner version: '2.338.2'
+2026-12-08T01:46:28.2021470Z ##[group]Runner Image Provisioner
+2026-12-08T01:46:28.2022337Z Hosted Compute Agent
+2026-12-08T01:46:28.2022875Z Version: 20261111.635
+2026-12-08T01:46:28.2023399Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-08T01:46:28.2024099Z Build Date: 2026-11-11T01:49:01Z
+2026-12-08T01:46:28.2024679Z Worker ID: {ab7fa1d1-0f6f-445c-ab3e-3efcc5047f72}
+2026-12-08T01:46:28.2025328Z Region: westus3
+2026-12-08T01:46:28.2025854Z Cloud: Azure
+2026-12-08T01:46:28.2026319Z ##[endgroup]
+2026-12-08T01:46:28.2027705Z ##[group]Operating System
+2026-12-08T01:46:28.2028507Z Ubuntu
+2026-12-08T01:46:28.2029015Z 26.04.1
+2026-12-08T01:46:28.2029508Z LTS
+2026-12-08T01:46:28.2029939Z ##[endgroup]
+2026-12-08T01:46:28.2030454Z ##[group]Runner Image
+2026-12-08T01:46:28.2030969Z Image: ubuntu-26.04
+2026-12-08T01:46:28.2031440Z Version: 20261129.15.1
+2026-12-08T01:46:28.2032618Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-08T01:46:28.2033991Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-08T01:46:28.2034824Z ##[endgroup]
+2026-12-08T01:46:28.2035930Z ##[group]GITHUB_TOKEN Permissions
+2026-12-08T01:46:28.2037657Z Contents: read
+2026-12-08T01:46:28.2038295Z Metadata: read
+2026-12-08T01:46:28.2038869Z Packages: write
+2026-12-08T01:46:28.2039338Z ##[endgroup]
+2026-12-08T01:46:28.2041684Z Secret source: Actions
+2026-12-08T01:46:28.2042447Z Cache mode: write
+2026-12-08T01:46:28.2043077Z Prepare workflow directory
+2026-12-08T01:46:28.2377985Z Prepare all required actions
+2026-12-08T01:46:28.2419935Z Getting action download info
+2026-12-08T01:46:28.5720849Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-08T01:46:28.6528807Z Download action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)
+2026-12-08T01:46:28.8555508Z Complete job name: Test
+2026-12-08T01:46:28.9037108Z ##[group]Run actions/checkout@v4
+2026-12-08T01:46:28.9037507Z with:
+2026-12-08T01:46:28.9037747Z   repository: Ireseey/grokcli
+2026-12-08T01:46:28.9039810Z   token: ***
+2026-12-08T01:46:28.9040037Z   ssh-strict: true
+2026-12-08T01:46:28.9040272Z   ssh-user: git
+2026-12-08T01:46:28.9040515Z   persist-credentials: true
+2026-12-08T01:46:28.9040775Z   clean: true
+2026-12-08T01:46:28.9041020Z   sparse-checkout-cone-mode: true
+2026-12-08T01:46:28.9041319Z   fetch-depth: 1
+2026-12-08T01:46:28.9041550Z   fetch-tags: false
+2026-12-08T01:46:28.9041792Z   show-progress: true
+2026-12-08T01:46:28.9042030Z   lfs: false
+2026-12-08T01:46:28.9042254Z   submodules: false
+2026-12-08T01:46:28.9042493Z   set-safe-directory: true
+2026-12-08T01:46:28.9042766Z   allow-unsafe-pr-checkout: false
+2026-12-08T01:46:28.9043127Z env:
+2026-12-08T01:46:28.9043343Z   REQUIRE_DOCKER: 1
+2026-12-08T01:46:28.9043580Z ##[endgroup]
+2026-12-08T01:46:29.0836610Z Syncing repository: Ireseey/grokcli
+2026-12-08T01:46:29.0838958Z ##[group]Getting Git version info
+2026-12-08T01:46:29.0840155Z Working directory is '/home/runner/work/grokcli/grokcli'
+2026-12-08T01:46:29.0841789Z [command]/usr/bin/git version
+2026-12-08T01:46:29.0917187Z git version 2.56.1
+2026-12-08T01:46:29.0920655Z ##[endgroup]
+2026-12-08T01:46:29.0970051Z Temporarily overriding HOME='/home/runner/work/_temp/16f00467-8357-4e7e-951a-14bd64c19b1d' before making global git config changes
+2026-12-08T01:46:29.0981337Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-08T01:46:29.0991669Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/grokcli/grokcli
+2026-12-08T01:46:29.1037157Z Deleting the contents of '/home/runner/work/grokcli/grokcli'
+2026-12-08T01:46:29.1038456Z ##[group]Initializing the repository
+2026-12-08T01:46:29.1039068Z [command]/usr/bin/git init /home/runner/work/grokcli/grokcli
+2026-12-08T01:46:29.1153308Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-08T01:46:29.1157019Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-08T01:46:29.1158088Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-08T01:46:29.1158705Z hint: call:
+2026-12-08T01:46:29.1159038Z hint:
+2026-12-08T01:46:29.1159489Z hint: 	git config --global init.defaultBranch <name>
+2026-12-08T01:46:29.1160059Z hint:
+2026-12-08T01:46:29.1160546Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-08T01:46:29.1161315Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-08T01:46:29.1161955Z hint:
+2026-12-08T01:46:29.1162307Z hint: 	git branch -m <name>
+2026-12-08T01:46:29.1162710Z hint:
+2026-12-08T01:46:29.1163212Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-08T01:46:29.1186773Z Initialized empty Git repository in /home/runner/work/grokcli/grokcli/.git/
+2026-12-08T01:46:29.1199424Z [command]/usr/bin/git remote add origin https://github.com/Ireseey/grokcli
+2026-12-08T01:46:29.1290510Z ##[endgroup]
+2026-12-08T01:46:29.1291205Z ##[group]Disabling automatic garbage collection
+2026-12-08T01:46:29.1291820Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-08T01:46:29.1378413Z ##[endgroup]
+2026-12-08T01:46:29.1379001Z ##[group]Setting up auth
+2026-12-08T01:46:29.1379572Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-08T01:46:29.1381596Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-08T01:46:29.1908732Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-08T01:46:29.1911664Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-08T01:46:29.2100851Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-08T01:46:29.2178445Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-08T01:46:29.2354318Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-08T01:46:29.2390157Z ##[endgroup]
+2026-12-08T01:46:29.2391217Z ##[group]Fetching the repository
+2026-12-08T01:46:29.2396331Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +467924670565e39a4ad02be0758b529bfb41fb34:refs/remotes/origin/main
+2026-12-08T01:46:30.0369207Z From https://github.com/Ireseey/grokcli
+2026-12-08T01:46:30.0383452Z  * [new ref]         467924670565e39a4ad02be0758b529bfb41fb34 -> origin/main
+2026-12-08T01:46:30.0903978Z ##[endgroup]
+2026-12-08T01:46:30.0904629Z ##[group]Determining the checkout info
+2026-12-08T01:46:30.0905296Z ##[endgroup]
+2026-12-08T01:46:30.0905747Z [command]/usr/bin/git sparse-checkout disable
+2026-12-08T01:46:30.0907037Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-08T01:46:30.0908953Z ##[group]Checking out the ref
+2026-12-08T01:46:30.0909555Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main
+2026-12-08T01:46:30.0910137Z Switched to a new branch 'main'
+2026-12-08T01:46:30.0910656Z branch 'main' set up to track 'origin/main'.
+2026-12-08T01:46:30.0911924Z ##[endgroup]
+2026-12-08T01:46:30.0912930Z [command]/usr/bin/git log -1 --format=%H
+2026-12-08T01:46:30.0913399Z 467924670565e39a4ad02be0758b529bfb41fb34
+2026-12-08T01:46:30.1052260Z ##[group]Run actions/setup-node@v4
+2026-12-08T01:46:30.1052603Z with:
+2026-12-08T01:46:30.1052841Z   node-version: 22
+2026-12-08T01:46:30.1053088Z   cache: npm
+2026-12-08T01:46:30.1053328Z   always-auth: false
+2026-12-08T01:46:30.1053588Z   check-latest: false
+2026-12-08T01:46:30.1055527Z   token: ***
+2026-12-08T01:46:30.1055908Z env:
+2026-12-08T01:46:30.1056135Z   REQUIRE_DOCKER: 1
+2026-12-08T01:46:30.1056384Z ##[endgroup]
+2026-12-08T01:46:30.1991115Z Found in cache @ /opt/hostedtoolcache/node/22.23.5/x64
+2026-12-08T01:46:30.1993459Z (node:2062) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-08T01:46:30.1995822Z ##[group]Environment details
+2026-12-08T01:46:30.1997737Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-08T01:46:30.6532906Z node: v22.23.5
+2026-12-08T01:46:30.6534127Z npm: 10.9.9
+2026-12-08T01:46:30.6535017Z yarn: 1.22.22
+2026-12-08T01:46:30.6537265Z ##[endgroup]
+2026-12-08T01:46:30.6538748Z [command]/opt/hostedtoolcache/node/22.23.5/x64/bin/npm config get cache
+2026-12-08T01:46:30.7400836Z /home/runner/.npm
+2026-12-08T01:46:31.0013014Z npm cache is not found
+2026-12-08T01:46:31.0182006Z ##[group]Run bash scripts/test.sh
+2026-12-08T01:46:31.0182313Z [36;1mbash scripts/test.sh[0m
+2026-12-08T01:46:31.0231066Z shell: /usr/bin/bash -e {0}
+2026-12-08T01:46:31.0231230Z env:
+2026-12-08T01:46:31.0231339Z   REQUIRE_DOCKER: 1
+2026-12-08T01:46:31.0231467Z ##[endgroup]
+2026-12-08T01:46:31.1214195Z bash: scripts/test.sh: No such file or directory
+2026-12-08T01:46:31.1223682Z ##[error]Process completed with exit code 127.
+2026-12-08T01:46:31.2093222Z Post job cleanup.
+2026-12-08T01:46:31.2740374Z [command]/usr/bin/git version
+2026-12-08T01:46:31.2768438Z git version 2.56.1
+2026-12-08T01:46:31.2808767Z Temporarily overriding HOME='/home/runner/work/_temp/27dd9540-ae87-4bef-b898-9aa61d432e25' before making global git config changes
+2026-12-08T01:46:31.2814877Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-08T01:46:31.2815789Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/grokcli/grokcli
+2026-12-08T01:46:31.3911304Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-08T01:46:31.3946700Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-08T01:46:31.4248849Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-08T01:46:31.4269099Z http.https://github.com/.extraheader
+2026-12-08T01:46:31.4308686Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-08T01:46:31.5248207Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-08T01:46:31.5538846Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-08T01:46:31.5598043Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-08T01:46:31.5987145Z Cleaning up orphan processes
+2026-12-08T01:46:31.6250626Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
