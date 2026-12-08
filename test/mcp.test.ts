@@ -19,6 +19,7 @@ test("stdio server lists tools and forces grok-4.7 plus effort", async () => {
       "grok_resume",
       "grok_review",
       "grok_sessions",
+      "grok_usage",
     ]);
 
     const result = await client.callTool({ name: "grok_query", arguments: { prompt: "ping" } });

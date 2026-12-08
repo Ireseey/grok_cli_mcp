@@ -73,7 +73,13 @@ if [ -f "$grok_home/auth.json" ] && grep -q '"cursor::session"' "$grok_home/auth
 elif [ -f "$XDG_CONFIG_HOME/cursor/auth.json" ] || [ -f "$home_dir/.config/cursor/auth.json" ] || [ -f "$home_dir/.cursor/auth.json" ]; then
   cursor=file
 fi
-echo "grok-cli-mcp: HOME=$home_dir GROK_HOME=$grok_home auth.json=$auth cursorAuth=$cursor XDG_CONFIG_HOME=$XDG_CONFIG_HOME XAI_API_KEY=$key bwrapNamespaces=$GROK_MCP_BWRAP_NAMESPACES leaderSocket=$GROK_LEADER_SOCKET" >&2
+echo "grok-cli-mcp: HOME=$home_dir GROK_HOME=$grok_home auth.json=$auth cursorAuth=$cursor XDG_CONFIG_HOME=$XDG_CONFIG_HOME XAI_API_KEY=$key bwrapNamespaces=$GROK_MCP_BWRAP_NAMESPACES leaderSocket=$GROK_LEADER_SOCKET cli=${GROK_MCP_CLI:-unified}" >&2
+if [ "${GROK_MCP_CLI:-unified}" = "legacy" ]; then
+  if [ ! -f "$grok_home/auth.json" ] || ! grep -q 'https://auth.x.ai::' "$grok_home/auth.json"; then
+    echo "grok-cli-mcp: legacy mode bills SuperGrok. Login with /usr/local/bin/grok-legacy --leader-socket \$GROK_LEADER_SOCKET login --device-auth" >&2
+    echo "grok-cli-mcp: do not replace /usr/local/bin/grok and do not run grok update --channel unified." >&2
+  fi
+fi
 if [ "$auth" = "no" ] && [ "$cursor" = "no" ] && [ "$key" = "unset" ]; then
   echo "grok-cli-mcp: no login file at $grok_home/auth.json or $XDG_CONFIG_HOME/cursor/auth.json." >&2
   echo "grok-cli-mcp: mount the host directory from \`grok login\`: -v \"\$HOME/.grok:/root/.grok\"" >&2

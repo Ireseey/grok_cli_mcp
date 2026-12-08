@@ -11,6 +11,7 @@
 - [启动](#启动)
 - [登录](#登录)
 - [这次登录和额度](#这次登录和额度)
+- [SuperGrok 兼容](#supergrok-兼容)
 - [未登录](#未登录)
 - [和 CLI 的对应关系](#和-cli-的对应关系)
 - [effort 是怎么传的](#effort-是怎么传的)
@@ -110,21 +111,28 @@ docker exec GrokMCP /usr/local/bin/grok --version
 | grok.com 账户计划是 SuperGrok，X 账户仍是「连接」 | 这是 Chat、Imagine、Voice 的周池。[FAQ 里的 Build](https://docs.grok.com/grok/faq) 是 grok.com 自己的产品分项，不是这只统一版 CLI。X 账户没连上，也不等于 CLI 会去扣 SuperGrok |
 | 把 SuperGrok link 到 Cursor | 文档写的是给 **Grok Bot** 发额度，不把 Cursor 免费档换成 SuperGrok，也不让这只 CLI 改扣 grok.com |
 
-所以现在 **Grok CLI 和 grok.com 的 SuperGrok 不共用**。这个 MCP 没有单独的额度开关：它只是无头跑已挂载的 `grok`，扣哪本账由那次登录决定。再选 Sign in with Grok、把 SuperGrok 链到 Grok Bot、在 grok.com 连接 X 账户、或加 `XAI_API_KEY`，都不会让 CLI 去扣 SuperGrok。
+所以现在 **统一版 Grok CLI 和 grok.com 的 SuperGrok 不共用**。再选 Sign in with Grok、把 SuperGrok 链到 Grok Bot、或加 `XAI_API_KEY`，都不会让 `/usr/local/bin/grok` 去扣 SuperGrok。
 
-要让这只 CLI 和 Grok 共用一个池，走 [合并账号](https://docs.grok.com/x-subscription/unify-accounts)，不是改 `docker run`：
+要继续用现在这份 SuperGrok、又不改新版二进制，用下面的兼容开关。合并账号会取消旧的 SuperGrok，见 [合并账号](https://docs.grok.com/x-subscription/unify-accounts)，那是另一条路。
 
-1. 打开 dashboard 上的 **Get started**，或直接打开 [cursor.com/unify](https://cursor.com/unify)、[accounts.x.ai/unify](https://accounts.x.ai/unify)。
-2. 确认合并的是这份 SuperGrok 和这份免费 Cursor。选 The X Subscription 的一档（Plus、Premium、Super、Ultra），看清方案和付款再结账。结账完成前，两笔旧订阅都还在。
-3. 结账之后，旧的 Grok 订阅和 Cursor 订阅会被取消，未用时间另退。合并不能撤销。
-4. 挂载不用动。在容器里用同一份 `~/.grok` 重新登录：
+## SuperGrok 兼容
+
+新版 `/usr/local/bin/grok` 保持默认，仍然记 cursor.com。镜像另外放了稳定版 `/usr/local/bin/grok-legacy`（`https://x.ai/cli/install.sh` 的 stable，当前 `1.0.106`，没有 `[unified]`）。这只才把登录写进 `https://auth.x.ai::`，用量走 grok.com 的 SuperGrok 周池。
+
+在现有 `docker run` **只加一行**，挂载和原来的 `-e` 都不用改：
 
 ```bash
-docker exec -it GrokMCP /usr/local/bin/grok --no-leader logout
-docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok --no-leader login --device-auth
+-e GROK_MCP_CLI=legacy
 ```
 
-5. 再跑一次 `grok_query`。用量应出现在 [grok.com/dashboard/usage](https://grok.com/dashboard/usage) 的周池（[Grok Build 和 Grok 应用共用](https://docs.grok.com/build/agents-window/help/models-and-usage/usage-limits)），而不只是 cursor.com 那个按月重置的 included usage。
+然后用这只二进制登录。它可以和统一版的 `cursor::session` 待在同一份 `auth.json` 里：
+
+```bash
+docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --device-auth
+docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock usage --json
+```
+
+`usage --json` 和 MCP 工具 `grok_usage` 看的是这只稳定版的订阅。不要对它跑 `grok update --channel unified`，那会把它换成新版。稳定版没有 `whoami`。`grok-4.7` 不一定在它的 `models` 里；看星号，需要的话再把 `GROK_MCP_DEFAULT_MODEL` 改成那个 id，或者单次调用传 `model`。
 
 API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
 
@@ -257,6 +265,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 | `grok_continue` | 继续**这个 `cwd`**里最近一次会话（`--continue`） | `prompt` 及上表。要带和上一轮相同的 `cwd` |
 | `grok_resume` | `--resume` | `session_id`，`prompt` 及上表 |
 | `grok_models` | `grok models`。未登录会报错，并带 `authFile` | 无 |
+| `grok_usage` | `grok usage --json`。legacy 时是 SuperGrok 周池，unified 时是 cursor.com | 无 |
 | `grok_sessions` | 列出会话或搜索 | `query`，`limit`，`all`，`cwd` |
 | `grok_review` | 只读审查这个 `cwd` 的 git diff | `focus`，`model`，`effort`，`cwd` |
 
@@ -268,7 +277,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 
 反重力连上这个 MCP 之后，直接用自然语言点名工具和参数。下面的说法可以原样说。`docker run` 里如果还留着 `GROK_MCP_PERMISSION_CEILING=read-only`，不要要求 `auto`、`yolo`、`acceptEdits`，那些调用会被上限拒绝。删掉这一行之后，这些模式不再被拒绝，Grok 可以改挂载里的文件。
 
-六个工具：
+六个工具，外加 `grok_usage`：
 
 1. `grok_query`：一次无头对话。适合单次提问、读代码、出方案、开新会话。
 2. `grok_continue`：继续当前 `cwd` 下最近一次会话。
@@ -276,6 +285,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 4. `grok_review`：审查这个 `cwd` 的 git diff。固定 `--sandbox read-only` 和 `--permission-mode dontAsk`，即使上限更松也不改文件。
 5. `grok_sessions`：看这个 `cwd` 的历史会话。`all: true` 才列全部目录。
 6. `grok_models`：检查登录和 CLI 认识的模型列表。星号默认模型可以不是 `grok-4.7`。MCP 没传 `model` 时仍然强制 `-m grok-4.7`、`--effort high`。
+7. `grok_usage`：看当前这只二进制的订阅用量。`GROK_MCP_CLI=legacy` 时才是 SuperGrok。
 
 可以在话里指定的参数：
 
@@ -389,7 +399,7 @@ git init
 }
 ```
 
-这里不要写 `XAI_API_KEY`。保存后重开一次。在 **Additional Options (…) > MCP Servers** 里应该看到 `grok` 和上面六个工具。
+这里不要写 `XAI_API_KEY`。保存后重开一次。在 **Additional Options (…) > MCP Servers** 里应该看到 `grok` 和上面的工具。
 
 ## 镜像为什么还会下载
 
@@ -431,7 +441,9 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 一次 `grok` 子进程最多跑多久，毫秒。到点杀掉。`high` / `xhigh` 时客户端超时不要短于这个数 |
 | `GROK_MCP_MAX_STDOUT_BYTES` | `16777216` | 子进程 stdout 超过 16 MiB 就杀掉，避免撑满 MCP |
 | `GROK_MCP_CWD` | 进程当前目录；镜像里是 `/workspace` | 工具没写 `cwd` 时用这个目录。必须是容器内路径 |
-| `GROK_BINARY` | `grok`；镜像里是 `/usr/local/bin/grok` | CLI 可执行文件。不要换成旧的 `https://x.ai/cli/install.sh`（只认识 4.6/4.5） |
+| `GROK_BINARY` | `/usr/local/bin/grok` | 统一版可执行文件。指到别的路径时，即使 `GROK_MCP_CLI=legacy` 也用这个路径。不要把这一行改成旧版；旧版用 `GROK_MCP_CLI` |
+| `GROK_MCP_CLI` | `unified` | `unified`：`/usr/local/bin/grok`，记 cursor.com。`legacy`（别名 `supergrok`、`stable`）：`/usr/local/bin/grok-legacy`，记 grok.com 的 SuperGrok 周池。默认不改。见 [SuperGrok 兼容](#supergrok-兼容) |
+| `GROK_LEGACY_BINARY` | `/usr/local/bin/grok-legacy` | 只在 `GROK_MCP_CLI=legacy` 且没有另指 `GROK_BINARY` 时使用 |
 | `GROK_HOME` | `/root/.grok` | `auth.json` 和会话。容器里就是挂载点。不要设成宿主机的 `/home/.../.grok` |
 | `HOME` | `/root` | 家目录。`~/.grok`、`~/.config` 相对它 |
 | `XAI_API_KEY` | 不设置 | 只有不用挂载、改用 API key 时才传非空值。空字符串会挡住 `auth.json`；入口脚本和子进程都会丢掉空值。CLI 若还认 `GROK_CODE_XAI_API_KEY`，同样不要传空的；本服务不设置它 |

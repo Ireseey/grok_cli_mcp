@@ -221,6 +221,20 @@ export const SANDBOX_UNAVAILABLE_NOTE =
   "去掉 GROK_MCP_PERMISSION_CEILING 不会让带 permission_mode=read-only 的调用不再请求沙箱。" +
   "重建容器后如果对话里说没有 grok 工具，是客户端断开了；日志里有 http ready 就重新连接 http://127.0.0.1:8080/mcp。";
 
+export function explainLegacyAuth(authPath: string, oidcHasKey: boolean): string {
+  if (oidcHasKey) {
+    return (
+      `${authPath} 里已有 https://auth.x.ai::。这是稳定版 grok-legacy 的登录，用量记在 grok.com 的 SuperGrok 周池，不是 cursor.com。` +
+      "若仍提示未登录，删掉空的 XAI_API_KEY。不要改挂载，也不要改 /usr/local/bin/grok。"
+    );
+  }
+  return (
+    `${authPath} 没有 https://auth.x.ai::。GROK_MCP_CLI=legacy 时用稳定版登录，不要用统一版的 whoami：` +
+    "`docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --device-auth`。" +
+    "同一份 auth.json 可以同时留下 cursor::session。查额度：`grok-legacy usage --json`。不要加空的 XAI_API_KEY，也不要 grok update --channel unified。"
+  );
+}
+
 export function explainBwrapFailure(stderr: string): string | undefined {
   if (!/Creating new namespace failed|No permissions to creating new namespace|bwrap exec failed/i.test(stderr)) {
     return undefined;

@@ -292,6 +292,10 @@ export function buildModelsArgs(): string[] {
   return ["--no-leader", "models"];
 }
 
+export function buildUsageArgs(): string[] {
+  return ["--no-leader", "usage", "--json"];
+}
+
 export function buildSessionsArgs(opts: {
   query?: string;
   limit?: number;

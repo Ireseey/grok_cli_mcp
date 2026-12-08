@@ -3,9 +3,9 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
-import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
-import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
+import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, buildUsageArgs, permissionArgs } from "../src/argv.js";
+import { HARD_DEFAULT_MODEL, LEGACY_BINARY, UNIFIED_BINARY, loadConfig } from "../src/config.js";
+import { describeAuthFile, explainAuthFailure, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -19,6 +19,7 @@ test("unset model env forces grok-4.7 and high effort", () => {
   assert.equal(cfg.defaultModel, HARD_DEFAULT_MODEL);
   assert.equal(cfg.defaultModel, "grok-4.7");
   assert.equal(cfg.defaultEffort, "high");
+  assert.equal(cfg.cliChannel, "unified");
   const built = buildHeadlessArgs({ prompt: "hello" }, cfg);
   assert.deepEqual(built.args.slice(0, 11), [
     "--no-leader",
@@ -257,6 +258,25 @@ test("unreadable legacy auth.json is not reported as a missing mount", () => {
   assert.deepEqual(session.tokenFields?.["cursor::session"], ["key", "refresh_token"]);
   assert.equal(JSON.stringify(session).includes("cursor-secret"), false);
   assert.equal(cursorAuthKind({}, sessionDir), "session");
+});
+
+test("legacy channel selects grok-legacy and leaves a custom binary alone", () => {
+  const imageDefault = loadConfig({
+    GROK_MCP_CLI: "legacy",
+    GROK_BINARY: UNIFIED_BINARY,
+    GROK_MCP_DEFAULT_MODEL: "grok-4.6",
+  });
+  assert.equal(imageDefault.cliChannel, "legacy");
+  assert.equal(imageDefault.grokBinary, LEGACY_BINARY);
+  const mock = loadConfig({ GROK_MCP_CLI: "supergrok", GROK_BINARY: "/tmp/mock-grok" });
+  assert.equal(mock.cliChannel, "legacy");
+  assert.equal(mock.grokBinary, "/tmp/mock-grok");
+  const unified = loadConfig({ GROK_BINARY: UNIFIED_BINARY });
+  assert.equal(unified.cliChannel, "unified");
+  assert.equal(unified.grokBinary, UNIFIED_BINARY);
+  assert.deepEqual(buildUsageArgs(), ["--no-leader", "usage", "--json"]);
+  assert.match(explainLegacyAuth("/root/.grok/auth.json", false), /grok-legacy/);
+  assert.match(explainLegacyAuth("/root/.grok/auth.json", true), /SuperGrok/);
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {

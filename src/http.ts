@@ -33,6 +33,8 @@ export async function startHttp(config: AppConfig): Promise<Server> {
       sse: !jsonResponse,
       model: config.defaultModel,
       effort: config.defaultEffort,
+      cli: config.cliChannel,
+      binary: config.grokBinary,
       ceiling: config.permissionCeiling,
       timeoutMs: config.timeoutMs,
       grokHome: grokHome || null,

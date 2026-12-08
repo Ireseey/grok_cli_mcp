@@ -28,6 +28,8 @@ export function childEnv(extra: Record<string, string | undefined>): Record<stri
   delete env.GROK_MCP_HTTP_JSON;
   delete env.GROK_MCP_BWRAP_NAMESPACES;
   delete env.GROK_MCP_REQUIRE_BWRAP;
+  delete env.GROK_MCP_CLI;
+  delete env.GROK_LEGACY_BINARY;
   for (const [key, value] of Object.entries(extra)) {
     if (value === undefined) delete env[key];
     else env[key] = value;

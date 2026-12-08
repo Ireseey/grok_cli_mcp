@@ -5,10 +5,11 @@ import {
   buildHeadlessArgs,
   buildModelsArgs,
   buildSessionsArgs,
+  buildUsageArgs,
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, describeAuthFile, explainBwrapFailure, explainEffortIgnored, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, explainBwrapFailure, explainEffortIgnored, explainLegacyAuth, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -143,6 +144,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       instructions: [
         "Wraps the official Grok CLI in headless mode.",
         `Calls that omit model always pass -m ${config.defaultModel}.`,
+        `CLI channel is ${config.cliChannel} (${config.grokBinary}). unified bills cursor.com. legacy is /usr/local/bin/grok-legacy and bills the grok.com SuperGrok pool.`,
         `Default effort is ${config.defaultEffort} (--effort). CLI footer "Grok 4.7 (high)" means model grok-4.7 and effort high.`,
         `Permission ceiling is ${config.permissionCeiling}. Modes: ${PERMISSION_MODES.join(", ")}.`,
         "read-only passes --sandbox read-only --permission-mode dontAsk when bwrap can create a namespace. " +
@@ -339,7 +341,9 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       description:
         "List models known to the local Grok CLI (`grok models`). " +
         "When the CLI is not logged in it still returns a fallback list and this tool reports that as an error. " +
-        "Login is ~/.grok/auth.json written by the unified CLI (`grok login`). A legacy auth.json does not count. An empty XAI_API_KEY overrides the mount. " +
+        "Login is ~/.grok/auth.json. unified reads cursor::session (`grok login`). " +
+        "GROK_MCP_CLI=legacy reads the https://auth.x.ai:: slot (`grok-legacy login`) and bills SuperGrok. " +
+        "An empty XAI_API_KEY overrides the mount. " +
         CALL_HINT,
       inputSchema: {},
     },
@@ -369,12 +373,14 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           {
             unauthenticated: unauth,
             hint: unauth
-              ? explainAuthFailure(call.stderr, authFile.exists, authPath, {
-                  whoami: probe?.whoami,
-                  version: probe?.version,
-                  cursorAuth: probe?.cursorAuth,
-                  ...oidc,
-                })
+              ? config.cliChannel === "legacy"
+                ? explainLegacyAuth(authPath, Boolean(oidc.oidcHasKey))
+                : explainAuthFailure(call.stderr, authFile.exists, authPath, {
+                    whoami: probe?.whoami,
+                    version: probe?.version,
+                    cursorAuth: probe?.cursorAuth,
+                    ...oidc,
+                  })
               : CALL_HINT,
             ...(unauth
               ? {
@@ -388,6 +394,37 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           },
         ),
         !ok,
+      );
+    },
+  );
+
+  server.registerTool(
+    "grok_usage",
+    {
+      title: "Show Grok plan usage",
+      description:
+        "Run `grok usage --json` on the selected CLI. " +
+        "With GROK_MCP_CLI=legacy this is the stable binary and reports the grok.com SuperGrok pool, not cursor.com. " +
+        "The default unified binary reports the Cursor meter. Does not change which binary a later grok_query uses.",
+      inputSchema: {},
+    },
+    async () => {
+      let call: GrokCall;
+      try {
+        call = await executeGrok(config, buildUsageArgs(), { format: "plain" });
+      } catch (error) {
+        return failure(error instanceof Error ? error.message : String(error));
+      }
+      return asText(
+        callPayload(annotateAuth(call), {
+          cli: config.cliChannel,
+          binary: config.grokBinary,
+          hint:
+            config.cliChannel === "legacy"
+              ? "Stable grok-legacy. This JSON is the SuperGrok subscription meter when login is the https://auth.x.ai:: slot."
+              : "Unified grok. This JSON is the Cursor meter, not grok.com SuperGrok. Set GROK_MCP_CLI=legacy to read the other binary.",
+        }),
+        !call.ok,
       );
     },
   );
@@ -473,8 +510,10 @@ async function loginProbe(
   let whoami: WhoamiReport | undefined;
   let version: string | undefined;
   try {
-    const call = await executeGrok(config, ["--no-leader", "whoami", "--format", "json"], { format: "plain" });
-    whoami = parseWhoami(`${call.stdout}\n${call.stderr}`);
+    if (config.cliChannel !== "legacy") {
+      const call = await executeGrok(config, ["--no-leader", "whoami", "--format", "json"], { format: "plain" });
+      whoami = parseWhoami(`${call.stdout}\n${call.stderr}`);
+    }
   } catch {
     whoami = undefined;
   }

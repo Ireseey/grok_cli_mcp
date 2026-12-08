@@ -40,10 +40,27 @@ RUN set -eu; \
     rm -f /root/.local/bin/grok /root/.local/bin/agent /root/.local/bin/agent-host /root/.local/bin/gork; \
     grok --version
 
+# Stable CLI (https://x.ai/cli/install.sh). Same generation as host grok 1.0.106.
+# Bills the grok.com SuperGrok pool via the https://auth.x.ai:: login.
+# Do not run the installer: it symlinks over /usr/local/bin/grok. Download beside it.
+RUN set -eu; \
+    ver="$(curl -fsSL https://x.ai/cli/stable | tr -d '[:space:]')"; \
+    case "$(uname -m)" in \
+      x86_64|amd64) platform="linux-x86_64" ;; \
+      aarch64|arm64) platform="linux-aarch64" ;; \
+      *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /usr/local/bin/grok-legacy "https://x.ai/cli/grok-${ver}-${platform}"; \
+    chmod 755 /usr/local/bin/grok-legacy; \
+    test -x /usr/local/bin/grok; \
+    /usr/local/bin/grok-legacy --version
+
 ENV PATH="/usr/local/bin:${PATH}" \
     HOME=/root \
     GROK_HOME=/root/.grok \
     GROK_BINARY=/usr/local/bin/grok \
+    GROK_LEGACY_BINARY=/usr/local/bin/grok-legacy \
+    GROK_MCP_CLI=unified \
     GROK_MCP_DEFAULT_MODEL=grok-4.7 \
     GROK_MCP_DEFAULT_EFFORT=high \
     GROK_MCP_PERMISSION_CEILING=default \

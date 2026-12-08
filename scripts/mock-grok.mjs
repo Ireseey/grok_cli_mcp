@@ -49,6 +49,11 @@ if (args.includes("--version")) {
   process.exit(0);
 }
 
+if (cmd[0] === "usage") {
+  process.stdout.write(`${JSON.stringify({ plan: "mock", source: "usage" })}\n`);
+  process.exit(0);
+}
+
 if (cmd[0] === "models") {
   if (process.env.GROK_MOCK_UNAUTH === "1") {
     process.stdout.write(

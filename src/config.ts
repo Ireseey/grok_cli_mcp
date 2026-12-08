@@ -1,5 +1,9 @@
 export const HARD_DEFAULT_MODEL = "grok-4.7";
 export const HARD_DEFAULT_EFFORT = "high" as const;
+/** Image path of the unified binary. Dockerfile ENV sets GROK_BINARY to this. */
+export const UNIFIED_BINARY = "/usr/local/bin/grok";
+/** Stable CLI from https://x.ai/cli/install.sh. Bills the grok.com SuperGrok pool. */
+export const LEGACY_BINARY = "/usr/local/bin/grok-legacy";
 
 export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
@@ -28,6 +32,7 @@ export type SandboxProfile = (typeof SANDBOXES)[number];
 export type PermissionCeiling = PermissionMode;
 
 export type TransportMode = "stdio" | "http";
+export type CliChannel = "unified" | "legacy";
 export type OutputFormat =
   | "json"
   | "streaming-json"
@@ -42,6 +47,8 @@ export interface AppConfig {
   defaultEffort: Effort;
   permissionCeiling: PermissionCeiling;
   grokBinary: string;
+  /** unified: Cursor meter. legacy: SuperGrok weekly pool via grok-legacy. */
+  cliChannel: CliChannel;
   transport: TransportMode;
   host: string;
   port: number;
@@ -99,6 +106,40 @@ function positiveInt(raw: string | undefined, fallback: number): number {
   return value;
 }
 
+/**
+ * Default stays the unified binary. `GROK_MCP_CLI=legacy` selects grok-legacy
+ * unless GROK_BINARY points somewhere other than the image's unified path
+ * (tests and custom installs).
+ */
+export function resolveGrokBinary(
+  env: NodeJS.ProcessEnv,
+  warnings: string[],
+): { binary: string; channel: CliChannel } {
+  const raw = (env.GROK_MCP_CLI ?? "").trim().toLowerCase();
+  let channel: CliChannel = "unified";
+  if (raw === "legacy" || raw === "supergrok" || raw === "stable") channel = "legacy";
+  else if (raw && raw !== "unified") {
+    warnings.push(
+      `GROK_MCP_CLI=${JSON.stringify(raw)} is not unified or legacy; using unified`,
+    );
+  }
+
+  const explicit = (env.GROK_BINARY ?? "").trim();
+  const legacyPath = (env.GROK_LEGACY_BINARY ?? "").trim() || LEGACY_BINARY;
+  const customBinary = explicit !== "" && explicit !== "grok" && explicit !== UNIFIED_BINARY;
+
+  if (channel === "legacy" && !customBinary) {
+    const model = (env.GROK_MCP_DEFAULT_MODEL ?? "").trim();
+    if (!model || model === HARD_DEFAULT_MODEL) {
+      warnings.push(
+        "GROK_MCP_CLI=legacy keeps -m grok-4.7 unless GROK_MCP_DEFAULT_MODEL is another id. The stable CLI may not list grok-4.7; run grok-legacy models.",
+      );
+    }
+    return { binary: legacyPath, channel };
+  }
+  return { binary: explicit || "grok", channel };
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const warnings: string[] = [];
 
@@ -136,7 +177,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
-  const binary = (env.GROK_BINARY ?? "").trim() || "grok";
+  const binary = resolveGrokBinary(env, warnings);
+
   const transport: TransportMode =
     (env.GROK_MCP_TRANSPORT ?? "").trim().toLowerCase() === "http" ? "http" : "stdio";
 
@@ -144,7 +186,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     defaultModel,
     defaultEffort,
     permissionCeiling,
-    grokBinary: binary,
+    grokBinary: binary.binary,
+    cliChannel: binary.channel,
     transport,
     host: (env.GROK_MCP_HOST ?? "").trim() || "0.0.0.0",
     port: positiveInt(env.GROK_MCP_PORT ?? env.PORT, 8080),
