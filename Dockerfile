@@ -19,12 +19,16 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 
 # Official installer: https://x.ai/cli/install.sh
-# The binary is copied out of ~/.grok so a bind mount of /root/.grok (auth,
-# sessions) cannot hide it. GROK_BIN_DIR stays the default so the installer
-# uses its normal layout.
+# Current installers symlink /usr/local/bin/grok -> ~/.grok/bin/grok (same file).
+# Copy through a temp path so we always leave a distinct binary outside ~/.grok.
+# A bind mount of /root/.grok (auth, sessions) must not hide the CLI.
 RUN curl -fsSL https://x.ai/cli/install.sh | bash \
-  && cp -L /root/.grok/bin/grok /usr/local/bin/grok \
-  && chmod 755 /usr/local/bin/grok \
+  && src="$(readlink -f /root/.grok/bin/grok 2>/dev/null || true)" \
+  && if [ -z "$src" ] || [ ! -f "$src" ]; then src="$(readlink -f "$(command -v grok)")"; fi \
+  && tmp="$(mktemp)" \
+  && cp -L "$src" "$tmp" \
+  && chmod 755 "$tmp" \
+  && mv -f "$tmp" /usr/local/bin/grok \
   && grok --version
 
 ENV PATH="/usr/local/bin:${PATH}" \
