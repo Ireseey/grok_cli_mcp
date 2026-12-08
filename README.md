@@ -4,7 +4,7 @@
 
 这不是 Grok Build 桌面编辑器（Agents Window，原 Cursor）。两套分开安装，可以同时留着，需要哪个用哪个。这只镜像只跑终端二进制，不下载、也不启动桌面编辑器。
 
-没传 `model` 时，统一版固定 `-m grok-4.7`、`--effort high`。`GROK_MCP_CLI=legacy` 时，`grok-4.7` 会改成 `grok-4.6` 再传给 `-m`。底栏上的 Grok 4.7 是显示名，不是 id。`grok models` 里能用的是 `grok-4.6` 和 `grok-4.5`。
+没传 `model` 时固定 `-m grok-4.7`、`--effort high`。登录进 grok.com 之后，`grok models` 的默认 id 就是 `grok-4.7`，另外还有 `grok-4.7-build-fast`、`grok-4.6`、`grok-4.5`。不要再把 `grok-4.7` 改成 `grok-4.6`。
 
 ## 目录
 
@@ -165,16 +165,30 @@ python3 -c 'import json; p="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok/aut
 
 `grok usage --json` 在 1.0.106 上固定打印 `can't show your plan's usage here yet`，不读账号。不能用它判断通不通。页面不再调用它。
 
-`Couldn't set model 'grok-4.7'` 是因为 `-m` 要的是目录里的 id，不是底栏上的显示名。`1.0.106` 二进制里没有 “Grok 4.7” 这几个字。宿主机 TUI 不传 `-m grok-4.7`，登录后的远端设置把当前模型的显示名改成 Grok 4.7，模型也会自称 Grok 4.7。`grok models` 里能传给 `-m` 的仍然是 `grok-4.6`（星号）和 `grok-4.5`。容器里选 `grok-4.7` 会被改成 `grok-4.6` 再调用，这就是底栏那个模型。不用改 `docker run`。
-
-要核对 id，把下面这段贴进宿主机那个已经显示 `Grok 4.7 (high)` 的 TUI，不要让它用产品名回答：
+登录后的 `grok models` 已经给出能传给 `-m` 的 id。默认就是 `grok-4.7`，不是显示名换算出来的：
 
 ```text
-不要说你是哪一个 Grok。只做只读检查，打印当前会话真正传给 -m 的 model id。
-在 ~/.grok 里找这个会话的元数据，输出 model、model_id、currentModelId、system_prompt_label 的原始值。
-再原样贴出 grok models 的列表。
-没有的字段写“没有”。不要推测，也不要回答“我是 Grok 4.7”。
+You are logged in with grok.com.
+
+Default model: grok-4.7
+
+Available models:
+  * grok-4.7 (default)
+  - grok-4.7-build-fast
+  - grok-4.6
+  - grok-4.5
 ```
+
+之前报 `Couldn't set model 'grok-4.7': unknown model id`，是那次进程还没用这份 grok.com 目录，冻在二进制自带的 `grok-4.6` / `grok-4.5` 上。登录之后不要再改成 `grok-4.6`。没写 `model` 时 `-m` 就是 `grok-4.7`。`(high)` 仍是 `--effort high`。
+
+这份目录写在当时那个 `GROK_HOME` 的 `models_cache.json`。宿主机 TUI 若开在 `~`，缓存在 `~/.grok`，容器读的是挂载目录。在挂载目录上再列一次，容器下次才能看到同一份：
+
+```bash
+GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
+  grok --leader-socket /tmp/grok-host-models.sock models
+```
+
+输出里带星号的应是 `grok-4.7`。不用改 `docker run`。
 
 底栏 `Shift+Tab` 只有四档，都能对应到同一只 CLI：
 
@@ -209,7 +223,7 @@ API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included 
 | `POST /v1/responses` | OpenAI Responses。`input` 是字符串或消息数组 |
 | `GET /v1/models` | 只列出服务器默认模型 |
 
-请求头 `Authorization: Bearer <BRIDGE_API_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用服务器默认模型。legacy 上 `grok-4.7` 会被改成 `grok-4.6`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。这不是 `api.x.ai`。
+请求头 `Authorization: Bearer <BRIDGE_API_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用服务器默认模型。登录后的默认是 `grok-4.7`，不会改成 `grok-4.6`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。这不是 `api.x.ai`。
 
 ```bash
 curl -s http://127.0.0.1:8080/v1/chat/completions \
@@ -521,7 +535,7 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
 | `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。管理页 `/ui` 的密钥。生成：`openssl rand -hex 24`。不设或空字符串则页面接口 503。设了 `BRIDGE_API_KEY` 之后，这把密钥不能调 `/v1`。不要当成 `XAI_API_KEY` |
 | `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 的 Bearer。不设时 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉 |
-| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 统一版没写 `model` 时的 `-m`。legacy 上 `grok-4.7` 会改成 `grok-4.6`，因为 `1.0.106` 的 `grok models` 没有这个 id。底栏 “Grok 4.7” 是显示名。别的 id 原样传递，例如 `grok-4.5` |
+| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 没写 `model` 时的 `-m`。登录后 `grok models` 的星号就是 `grok-4.7`。不要改成 `grok-4.6` |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 一次 `grok` 子进程最多跑多久，毫秒。到点杀掉。`high` / `xhigh` 时客户端超时不要短于这个数 |

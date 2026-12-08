@@ -288,17 +288,19 @@ test("legacy channel selects grok-legacy and leaves a custom binary alone", () =
     GROK_BINARY: UNIFIED_BINARY,
     GROK_MCP_DEFAULT_MODEL: "grok-4.7",
   });
-  assert.equal(legacyDefault.defaultModel, "grok-4.6");
-  assert.match(legacyDefault.warnings.join("\n"), /unknown model id/);
+  assert.equal(legacyDefault.defaultModel, "grok-4.7");
+  assert.equal(legacyDefault.warnings.join("\n").includes("unknown model id"), false);
   const legacyOther = loadConfig({
     GROK_MCP_CLI: "legacy",
     GROK_BINARY: UNIFIED_BINARY,
     GROK_MCP_DEFAULT_MODEL: "grok-4.5",
   });
   assert.equal(legacyOther.defaultModel, "grok-4.5");
-  const listed = parseModelIds("Default model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n");
-  assert.deepEqual(listed.ids, ["grok-4.6", "grok-4.5"]);
-  assert.equal(listed.starred, "grok-4.6");
+  const listed = parseModelIds(
+    "You are logged in with grok.com.\n\nDefault model: grok-4.7\n\nAvailable models:\n  * grok-4.7 (default)\n  - grok-4.7-build-fast\n  - grok-4.6\n  - grok-4.5\n",
+  );
+  assert.deepEqual(listed.ids, ["grok-4.7", "grok-4.7-build-fast", "grok-4.6", "grok-4.5"]);
+  assert.equal(listed.starred, "grok-4.7");
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {

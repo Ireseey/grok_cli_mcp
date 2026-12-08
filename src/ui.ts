@@ -118,7 +118,7 @@ const PAGE = `<!DOCTYPE html>
     </section>
     <section>
       <h2>对话</h2>
-      <label for="model">模型 id。底栏 “Grok 4.7” 不是 -m 的参数。1.0.106 的 grok models 只有 grok-4.6 和 grok-4.5，传 grok-4.7 一定会 unknown model id</label>
+      <label for="model">模型。登录后 grok models 的默认 id 是 grok-4.7，还有 grok-4.7-build-fast、grok-4.6、grok-4.5</label>
       <div class="row">
         <select id="model"></select>
         <select id="mode">
@@ -213,7 +213,7 @@ function fillModels(ids, selected) {
   for (const id of values) {
     const option = document.createElement("option");
     option.value = id;
-    option.textContent = id === "grok-4.6" ? "grok-4.6（底栏显示成 Grok 4.7）" : id;
+    option.textContent = id;
     select.append(option);
   }
   if (selected) select.value = selected;

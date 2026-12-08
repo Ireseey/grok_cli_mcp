@@ -1,6 +1,4 @@
 export const HARD_DEFAULT_MODEL = "grok-4.7";
-/** grok-legacy 1.0.106 rejects grok-4.7 with unknown model id. Starred id is grok-4.6. */
-export const LEGACY_DEFAULT_MODEL = "grok-4.6";
 export const HARD_DEFAULT_EFFORT = "high" as const;
 /** Image path of the unified binary. Dockerfile ENV sets GROK_BINARY to this. */
 export const UNIFIED_BINARY = "/usr/local/bin/grok";
@@ -101,12 +99,6 @@ export function isModelId(value: string): boolean {
   return MODEL_RE.test(value);
 }
 
-/** Unified keeps grok-4.7. Legacy 1.0.106 has no such id, so that one name becomes grok-4.6. */
-export function modelForCli(channel: CliChannel, model: string): string {
-  if (channel === "legacy" && model === HARD_DEFAULT_MODEL) return LEGACY_DEFAULT_MODEL;
-  return model;
-}
-
 function positiveInt(raw: string | undefined, fallback: number): number {
   if (raw === undefined || raw.trim() === "") return fallback;
   const value = Number(raw);
@@ -180,13 +172,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const binary = resolveGrokBinary(env, warnings);
-  const mappedModel = modelForCli(binary.channel, defaultModel);
-  if (mappedModel !== defaultModel) {
-    warnings.push(
-      `grok-legacy 1.0.106 rejects ${defaultModel}: unknown model id. Using ${mappedModel}. grok models lists grok-4.6 and grok-4.5. Leave GROK_MCP_DEFAULT_MODEL=grok-4.7; this process rewrites it. Unified /usr/local/bin/grok is unchanged.`,
-    );
-    defaultModel = mappedModel;
-  }
 
   const transport: TransportMode =
     (env.GROK_MCP_TRANSPORT ?? "").trim().toLowerCase() === "http" ? "http" : "stdio";
