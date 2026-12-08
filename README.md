@@ -114,7 +114,19 @@ docker exec GrokMCP /usr/local/bin/grok --version
 
 所以现在 **统一版 Grok CLI 和 grok.com 的 SuperGrok 不共用**。再选 Sign in with Grok、把 SuperGrok 链到 Grok Bot、或加 `XAI_API_KEY`，都不会让 `/usr/local/bin/grok` 去扣 SuperGrok。
 
-要继续用现在这份 SuperGrok、又不改新版二进制，用下面的兼容开关。合并账号会取消旧的 SuperGrok，见 [合并账号](https://docs.grok.com/x-subscription/unify-accounts)，那是另一条路。
+「`grok` 现在就是 Grok Build TUI，所以把 1.0.106 升上去就能共用 SuperGrok」不成立。核对过的是这四条，不是安装脚本的名字：
+
+| 来源 | 实际说的 |
+| --- | --- |
+| [grok.com FAQ](https://docs.grok.com/grok/faq) | 周池是 **这份 Grok 订阅自己的**。Chat、图像和视频、Voice、Build、API 拆在同一条百分比上。这里的 Build 是 grok.com 里取代 Grok Studio 的产品项。`https://auth.x.ai::` 扣的就是这一池 |
+| [新 CLI](https://docs.grok.com/build/whats-new) | 终端界面还是 Grok 的，底下换成 Cursor 的 agent harness。`grok update --channel unified` 只把 1.0.106 换成版本号以 `2.` 开头的那只。设置、会话和登录文件留在磁盘上。全文没有说计量会改到 SuperGrok。团队版还要求管理员先 unify，说明换通道本身不合并套餐 |
+| [登录](https://docs.grok.com/x-subscription/sign-in) | 只认证。不关联、不合并、不换套餐、不取消订阅 |
+| [合并账号](https://docs.grok.com/x-subscription/unify-accounts) | 要一笔账，得在 cursor.com/unify 或 accounts.x.ai/unify 结完账。结完后旧的 Grok（含 SuperGrok）和旧的 Cursor 订阅会被取消，而且不能撤销。镜像不做这一步 |
+| [Link SuperGrok](https://grok.com/help/grok-bot/supergrok) | 给的是 Grok Bot 额度。原文：linking is a usage grant, not a Grok Build plan。不让终端 CLI 改扣 SuperGrok |
+
+镜像里 TUI 已经是 `/usr/local/bin/grok`，默认不动。`/usr/local/bin/grok-legacy` 留着，是因为只有它把登录写进 `https://auth.x.ai::` 并扣 SuperGrok 周池。对它跑 `grok update --channel unified` 会换成 TUI。文件还在，但 TUI 的 `whoami` 认的是 `cursor::session` 里的 accessToken，不把这个槽的 `key` 当成自己的会话，用量仍在 cursor.com 的 included usage。这和共用 SuperGrok 相反。
+
+要继续用现在这份 SuperGrok、又不改新版二进制，用下面的兼容开关。合并账号会取消旧的 SuperGrok，那是另一条路。
 
 ## SuperGrok 兼容
 

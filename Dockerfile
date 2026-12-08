@@ -42,6 +42,9 @@ RUN set -eu; \
 
 # Stable CLI (https://x.ai/cli/install.sh). Same generation as host grok 1.0.106.
 # Bills the grok.com SuperGrok pool via the https://auth.x.ai:: login.
+# Do not run `grok update --channel unified` here. That replaces this binary
+# with the 2.x TUI (Cursor's harness). Docs keep the files and do not move
+# the SuperGrok meter; sign-in does not change the plan; unify cancels it.
 # Do not run the installer: it symlinks over /usr/local/bin/grok. Download beside it.
 RUN set -eu; \
     ver="$(curl -fsSL https://x.ai/cli/stable | tr -d '[:space:]')"; \
