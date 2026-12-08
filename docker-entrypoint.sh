@@ -40,6 +40,23 @@ fi
 if [ ! -e "$home_dir/.cursor" ]; then
   ln -s "$grok_home/xdg/cursor" "$home_dir/.cursor"
 fi
+if [ -z "${GROK_LEADER_SOCKET:-}" ]; then
+  # docker exec inherits image ENV, not this export, so the Dockerfile sets the
+  # same path. A mounted ~/.grok/leader.sock belongs to the host CLI.
+  export GROK_LEADER_SOCKET=/tmp/grok-mcp-leader.sock
+fi
+
+# Stock Docker cannot clone a new user/mount namespace. Probe once so read-only
+# calls can skip --sandbox instead of dying in bwrap. Do not override an explicit value.
+if [ -z "${GROK_MCP_BWRAP_NAMESPACES:-}" ]; then
+  if timeout 3 bwrap --die-with-parent --unshare-user --unshare-pid --ro-bind / / true >/dev/null 2>&1 \
+    || timeout 3 bwrap --die-with-parent --unshare-pid --ro-bind / / true >/dev/null 2>&1; then
+    export GROK_MCP_BWRAP_NAMESPACES=1
+  else
+    export GROK_MCP_BWRAP_NAMESPACES=0
+  fi
+fi
+
 if [ -f "$grok_home/auth.json" ]; then
   auth=yes
 else
@@ -51,15 +68,20 @@ else
   key=unset
 fi
 cursor=no
-if [ -f "$XDG_CONFIG_HOME/cursor/auth.json" ] || [ -f "$home_dir/.config/cursor/auth.json" ]; then
-  cursor=yes
+if [ -f "$grok_home/auth.json" ] && grep -q '"cursor::session"' "$grok_home/auth.json"; then
+  cursor=session
+elif [ -f "$XDG_CONFIG_HOME/cursor/auth.json" ] || [ -f "$home_dir/.config/cursor/auth.json" ] || [ -f "$home_dir/.cursor/auth.json" ]; then
+  cursor=file
 fi
-echo "grok-cli-mcp: HOME=$home_dir GROK_HOME=$grok_home auth.json=$auth cursorAuth=$cursor XDG_CONFIG_HOME=$XDG_CONFIG_HOME XAI_API_KEY=$key" >&2
+echo "grok-cli-mcp: HOME=$home_dir GROK_HOME=$grok_home auth.json=$auth cursorAuth=$cursor XDG_CONFIG_HOME=$XDG_CONFIG_HOME XAI_API_KEY=$key bwrapNamespaces=$GROK_MCP_BWRAP_NAMESPACES leaderSocket=$GROK_LEADER_SOCKET" >&2
 if [ "$auth" = "no" ] && [ "$cursor" = "no" ] && [ "$key" = "unset" ]; then
   echo "grok-cli-mcp: no login file at $grok_home/auth.json or $XDG_CONFIG_HOME/cursor/auth.json." >&2
   echo "grok-cli-mcp: mount the host directory from \`grok login\`: -v \"\$HOME/.grok:/root/.grok\"" >&2
-  echo "grok-cli-mcp: public grok 1.0.x login is not enough for unified 2.x. Inside the container run: grok login --device-auth" >&2
+  echo "grok-cli-mcp: public grok 1.0.x login is not enough for unified 2.x. Inside the container run: grok --no-leader login --device-auth" >&2
   echo "grok-cli-mcp: do not pass -e XAI_API_KEY unless the value is a real, non-empty key." >&2
+fi
+if [ "$GROK_MCP_BWRAP_NAMESPACES" = "0" ]; then
+  echo "grok-cli-mcp: bwrap cannot create a namespace in this container. read-only keeps dontAsk and does not pass --sandbox. Existing docker run flags stay as they are." >&2
 fi
 
 exec node /opt/grok-cli-mcp/dist/index.js "$@"

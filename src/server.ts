@@ -8,7 +8,7 @@ import {
   reviewPrompt,
 } from "./argv.js";
 import { EFFORTS, PERMISSION_MODES, SANDBOXES, type AppConfig, type Effort, type OutputFormat } from "./config.js";
-import { explainAuthFailure, describeAuthFile, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
+import { explainAuthFailure, describeAuthFile, explainBwrapFailure, looksUnauthenticated, parseWhoami, cursorAuthPaths, oidcSlotFlags, type WhoamiReport } from "./parse.js";
 import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "streaming-messages-json", "stream-json", "plain"] as const;
@@ -22,6 +22,8 @@ const CALL_HINT = [
   "no_plan: --no-plan. Do not combine with permission_mode plan.",
   "output_format: plain | json | streaming-json | streaming-messages-json | stream-json.",
   "Aliases still accepted: yolo=always-approve, auto-review=auto.",
+  "Headless calls pass --no-leader so a mounted config with use_leader=true does not wait on the host ~/.grok/leader.sock.",
+  "whoami on docker exec is the same: grok --no-leader whoami --format json.",
 ].join(" ");
 
 function authHint(stderr: string): string {
@@ -42,9 +44,16 @@ function failure(message: string, extra: Record<string, unknown> = {}) {
 }
 
 function annotateAuth(call: GrokCall): GrokCall {
+  let next = call;
   const blob = `${call.text}\n${call.stdout}\n${call.stderr}`;
-  if (!looksUnauthenticated(blob)) return call;
-  return { ...call, text: `${call.text}\n\n${authHint(call.stderr)}` };
+  if (looksUnauthenticated(blob)) {
+    next = { ...next, text: `${next.text}\n\n${authHint(call.stderr)}` };
+  }
+  const bwrap = explainBwrapFailure(`${call.stderr}\n${call.stdout}`);
+  if (bwrap && !call.ok) {
+    next = { ...next, text: `${next.text}\n\n${bwrap}` };
+  }
+  return next;
 }
 
 async function runHeadless(
@@ -112,9 +121,11 @@ async function runHeadless(
       binary: config.grokBinary,
       permissionCeiling: config.permissionCeiling,
       permissionMode: built.permissionMode,
-      sandbox: built.sandbox,
+      sandbox: built.sandbox ?? null,
+      sandboxEnforced: built.sandboxEnforced,
+      sandboxNote: built.sandboxNote,
       alwaysApprove: built.alwaysApprove,
-      hint: CALL_HINT,
+      hint: built.sandboxNote ? `${CALL_HINT} ${built.sandboxNote}` : CALL_HINT,
     }),
     !call.ok,
   );
@@ -130,7 +141,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
         `Calls that omit model always pass -m ${config.defaultModel}.`,
         `Default effort is ${config.defaultEffort} (--effort). CLI footer "Grok 4.7 (high)" means model grok-4.7 and effort high.`,
         `Permission ceiling is ${config.permissionCeiling}. Modes: ${PERMISSION_MODES.join(", ")}.`,
-        "always-approve passes --always-approve. read-only passes --sandbox read-only --permission-mode dontAsk.",
+        "read-only passes --sandbox read-only --permission-mode dontAsk when bwrap can create a namespace. " +
+        "If it cannot (Docker default: Operation not permitted), --sandbox is omitted and sandboxEnforced is false. Tool allows stay Read, Grep, Glob.",
         "auto passes --permission-mode auto. plan passes --permission-mode plan. no_plan passes --no-plan.",
         `Sandbox profiles: ${SANDBOXES.join(", ")}.`,
         CALL_HINT,
@@ -165,7 +177,9 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
         "CLI permission_mode. Values: default, acceptEdits, auto, dontAsk, bypassPermissions, plan, always-approve, read-only. " +
           "always-approve sends --always-approve (aliases yolo, always_approve). " +
           "auto sends --permission-mode auto (alias auto-review). " +
-          "read-only sends --sandbox read-only and --permission-mode dontAsk. " +
+          "read-only sends --sandbox read-only and --permission-mode dontAsk when namespaces work. " +
+          "Inside default Docker, bwrap cannot create a namespace, so --sandbox is omitted and the result says sandboxEnforced=false. " +
+          "That does not raise the permission ceiling. " +
           "acceptEdits, dontAsk, bypassPermissions, plan, default match --permission-mode. " +
           "Cannot exceed GROK_MCP_PERMISSION_CEILING. " +
           CALL_HINT,
@@ -414,8 +428,9 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       title: "Review git diff",
       description:
         "Ask Grok for a structured review of the working tree diff. " +
-        "Always runs with --sandbox read-only and --permission-mode dontAsk, even if the ceiling is yolo or always-approve. " +
-        "Requires bubblewrap (bwrap) inside the environment so the sandbox can be enforced. " +
+        "Always runs with --permission-mode dontAsk. " +
+        "--sandbox read-only is added only when bwrap can create a namespace. " +
+        "When Docker blocks that (Operation not permitted), the flag is omitted and sandboxEnforced is false. " +
         "Model still defaults to grok-4.7 and effort still defaults to high.",
       inputSchema: {
         focus: z.string().optional().describe("Extra review instructions appended to the prompt."),
@@ -454,13 +469,13 @@ async function loginProbe(
   let whoami: WhoamiReport | undefined;
   let version: string | undefined;
   try {
-    const call = await executeGrok(config, ["whoami", "--format", "json"], { format: "plain" });
+    const call = await executeGrok(config, ["--no-leader", "whoami", "--format", "json"], { format: "plain" });
     whoami = parseWhoami(`${call.stdout}\n${call.stderr}`);
   } catch {
     whoami = undefined;
   }
   try {
-    const call = await executeGrok(config, ["--version"], { format: "plain" });
+    const call = await executeGrok(config, ["--no-leader", "--version"], { format: "plain" });
     version = `${call.stdout}\n${call.stderr}`
       .split(/\r?\n/)
       .map((line) => line.trim())

@@ -26,6 +26,8 @@ export function childEnv(extra: Record<string, string | undefined>): Record<stri
   delete env.GROK_MCP_TIMEOUT_MS;
   delete env.GROK_MCP_TRANSPORT;
   delete env.GROK_MCP_HTTP_JSON;
+  delete env.GROK_MCP_BWRAP_NAMESPACES;
+  delete env.GROK_MCP_REQUIRE_BWRAP;
   for (const [key, value] of Object.entries(extra)) {
     if (value === undefined) delete env[key];
     else env[key] = value;

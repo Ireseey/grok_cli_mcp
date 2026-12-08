@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
-import { describeAuthFile, explainAuthFailure, parseGrokOutput } from "../src/parse.js";
+import { describeAuthFile, explainAuthFailure, explainBwrapFailure, parseGrokOutput, cursorAuthKind } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -20,7 +20,8 @@ test("unset model env forces grok-4.7 and high effort", () => {
   assert.equal(cfg.defaultModel, "grok-4.7");
   assert.equal(cfg.defaultEffort, "high");
   const built = buildHeadlessArgs({ prompt: "hello" }, cfg);
-  assert.deepEqual(built.args.slice(0, 10), [
+  assert.deepEqual(built.args.slice(0, 11), [
+    "--no-leader",
     "--no-auto-update",
     "--no-alt-screen",
     "--output-format",
@@ -116,9 +117,10 @@ test("permission ceiling maps to grok flags and review stays read-only", () => {
 });
 
 test("models and sessions argv", () => {
-  assert.deepEqual(buildModelsArgs(), ["models"]);
-  assert.deepEqual(buildSessionsArgs({}), ["sessions", "list"]);
+  assert.deepEqual(buildModelsArgs(), ["--no-leader", "models"]);
+  assert.deepEqual(buildSessionsArgs({}), ["--no-leader", "sessions", "list"]);
   assert.deepEqual(buildSessionsArgs({ query: "login", limit: 5 }), [
+    "--no-leader",
     "sessions",
     "search",
     "login",
@@ -126,6 +128,7 @@ test("models and sessions argv", () => {
     "5",
   ]);
   assert.deepEqual(buildSessionsArgs({ all: true, limit: 2 }), [
+    "--no-leader",
     "sessions",
     "list",
     "--limit",
@@ -133,6 +136,40 @@ test("models and sessions argv", () => {
     "--all",
   ]);
   assert.throws(() => buildSessionsArgs({ query: "x", all: true }), /only valid/);
+});
+
+test("read-only skips --sandbox when the container cannot create namespaces", () => {
+  const previous = process.env.GROK_MCP_BWRAP_NAMESPACES;
+  const required = process.env.GROK_MCP_REQUIRE_BWRAP;
+  process.env.GROK_MCP_BWRAP_NAMESPACES = "0";
+  delete process.env.GROK_MCP_REQUIRE_BWRAP;
+  try {
+    const built = buildHeadlessArgs(
+      { prompt: "memory", permissionMode: "read-only", effort: "xhigh" },
+      config({ GROK_MCP_PERMISSION_CEILING: "read-only" }),
+    );
+    assert.equal(built.args.includes("--sandbox"), false);
+    assert.equal(built.args[0], "--no-leader");
+    assert.equal(built.args[built.args.indexOf("--effort") + 1], "xhigh");
+    assert.equal(built.args[built.args.indexOf("--permission-mode") + 1], "dontAsk");
+    assert.equal(built.sandboxEnforced, false);
+    assert.match(built.sandboxNote ?? "", /namespace/);
+    assert.equal(built.permissionMode, "read-only");
+    process.env.GROK_MCP_REQUIRE_BWRAP = "1";
+    assert.throws(
+      () =>
+        buildHeadlessArgs(
+          { prompt: "memory", permissionMode: "read-only" },
+          config({ GROK_MCP_PERMISSION_CEILING: "read-only" }),
+        ),
+      /REQUIRE_BWRAP/,
+    );
+  } finally {
+    if (previous === undefined) delete process.env.GROK_MCP_BWRAP_NAMESPACES;
+    else process.env.GROK_MCP_BWRAP_NAMESPACES = previous;
+    if (required === undefined) delete process.env.GROK_MCP_REQUIRE_BWRAP;
+    else process.env.GROK_MCP_REQUIRE_BWRAP = required;
+  }
 });
 
 test("always-approve and auto-review map onto CLI flags without changing the old ceilings", () => {
@@ -202,6 +239,18 @@ test("unreadable legacy auth.json is not reported as a missing mount", () => {
   assert.equal(shape.valueTypes?.access_token, "string:12");
   assert.equal(shape.valueTypes?.nested, "object:refresh_token");
   assert.equal(JSON.stringify(shape).includes("secret-token"), false);
+  const bwrap = explainBwrapFailure("bwrap: Creating new namespace failed: Operation not permitted");
+  assert.match(bwrap ?? "", /不要改现有的 -v/);
+  const sessionDir = mkdtempSync(path.join(tmpdir(), "cursor-session-"));
+  writeFileSync(
+    path.join(sessionDir, "auth.json"),
+    JSON.stringify({ "cursor::session": { key: "cursor-secret", refresh_token: "cursor-refresh" } }),
+  );
+  const session = describeAuthFile(path.join(sessionDir, "auth.json"));
+  assert.deepEqual(session.keys, ["cursor::session"]);
+  assert.deepEqual(session.tokenFields?.["cursor::session"], ["key", "refresh_token"]);
+  assert.equal(JSON.stringify(session).includes("cursor-secret"), false);
+  assert.equal(cursorAuthKind({}, sessionDir), "session");
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {

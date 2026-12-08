@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import express from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { AppConfig } from "./config.js";
+import { cursorAuthKind } from "./parse.js";
 import { sanitizeChildEnv } from "./runner.js";
 import { createGrokMcpServer } from "./server.js";
 
@@ -23,6 +24,9 @@ export async function startHttp(config: AppConfig): Promise<Server> {
     const child = sanitizeChildEnv(process.env);
     const grokHome = (child.GROK_HOME ?? "").trim();
     const xdg = (child.XDG_CONFIG_HOME ?? "").trim();
+    const home = (child.HOME ?? "").trim() || "/root";
+    const cursor = cursorAuthKind({ ...child, HOME: home, XDG_CONFIG_HOME: xdg }, grokHome);
+    const namespaces = (child.GROK_MCP_BWRAP_NAMESPACES ?? process.env.GROK_MCP_BWRAP_NAMESPACES ?? "").trim();
     res.status(200).json({
       ok: true,
       transport: "streamable-http",
@@ -34,7 +38,9 @@ export async function startHttp(config: AppConfig): Promise<Server> {
       grokHome: grokHome || null,
       authJson: grokHome ? existsSync(`${grokHome}/auth.json`) : false,
       xdgConfigHome: xdg || null,
-      cursorAuth: xdg ? existsSync(`${xdg}/cursor/auth.json`) : false,
+      cursorAuth: cursor !== "no",
+      cursorAuthKind: cursor,
+      bwrapNamespaces: namespaces !== "0" && namespaces !== "false" && namespaces !== "no",
       apiKey: Boolean(child.XAI_API_KEY?.trim()),
     });
   });

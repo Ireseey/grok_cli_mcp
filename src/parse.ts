@@ -192,6 +192,42 @@ export function cursorAuthPaths(env: NodeJS.ProcessEnv, grokHome: string): strin
   return [...new Set(paths)];
 }
 
+/** Unified 2.x stores the Cursor login as this top-level key inside GROK_HOME/auth.json. */
+export const CURSOR_SESSION_KEY = "cursor::session";
+
+export type CursorAuthKind = "session" | "file" | "no";
+
+/** Names and file presence only. Never reads token strings out to the caller. */
+export function cursorAuthKind(env: NodeJS.ProcessEnv, grokHome: string): CursorAuthKind {
+  if (grokHome) {
+    const described = describeAuthFile(path.join(grokHome, "auth.json"));
+    if (described.keys?.includes(CURSOR_SESSION_KEY)) return "session";
+  }
+  if (cursorAuthPaths(env, grokHome).some((file) => existsSync(file))) return "file";
+  return "no";
+}
+
+/**
+ * Docker's default seccomp profile blocks the clone flags bwrap needs.
+ * The mount and the existing -e lines are not the cause.
+ */
+export const SANDBOX_UNAVAILABLE_NOTE =
+  "bwrap 创建 namespace 失败（Creating new namespace failed: Operation not permitted）。" +
+  "这是 Docker 默认不允许新建 user/mount namespace，不是登录失败，也不是 ~/.grok 没挂上。" +
+  "不要改现有的 -v 和 -e。权限上限仍是调用方传入的那一档，没有放宽。" +
+  "这次若已跳过 --sandbox，则只保留 --permission-mode dontAsk 以及 Read、Grep、Glob；OS 沙箱没有生效（sandboxEnforced=false）。" +
+  "分析内存可以读 /proc/meminfo，不要为了绕过而改成 always-approve。" +
+  "只有在必须使用 OS 沙箱时，才在原 docker run 上额外加 --cap-add SYS_ADMIN --security-opt apparmor=unconfined，并设 GROK_MCP_BWRAP_NAMESPACES=1。" +
+  "去掉 GROK_MCP_PERMISSION_CEILING 不会让带 permission_mode=read-only 的调用不再请求沙箱。" +
+  "重建容器后如果对话里说没有 grok 工具，是客户端断开了；日志里有 http ready 就重新连接 http://127.0.0.1:8080/mcp。";
+
+export function explainBwrapFailure(stderr: string): string | undefined {
+  if (!/Creating new namespace failed|No permissions to creating new namespace|bwrap exec failed/i.test(stderr)) {
+    return undefined;
+  }
+  return SANDBOX_UNAVAILABLE_NOTE;
+}
+
 export function explainAuthFailure(
   stderr: string,
   authFileExists: boolean,
@@ -253,9 +289,10 @@ function unifiedLoginHint(authPath: string, ctx: AuthHintContext): string {
     "宿主机普通终端如果是 grok 1.0.106 且没有 [unified]，`grok whoami --format json` 会报 unexpected argument '--format'，Usage 是 `grok --reasoning-effort <EFFORT> <PROMPT>...`。那次 `grok login` 写进 ~/.grok 的会话，容器里的这只二进制不认。不要在 TUI 对话框里输入 whoami。" +
     "挂载没丢。不要加 XAI_API_KEY，也不要改现有的 docker run。" +
     "用容器里的统一版重新登录（镜像已设 NO_OPEN_BROWSER=1；没有 --device-auth 就去掉它，终端会打印链接）：" +
-    "`docker exec -it GrokMCP /usr/local/bin/grok login --device-auth`。" +
-    "然后再 `docker exec GrokMCP /usr/local/bin/grok whoami --format json`，isAuthenticated 为 true 才算。" +
-    "凭证写到已挂载的 /root/.grok/xdg/cursor/auth.json（XDG_CONFIG_HOME=/root/.grok/xdg，并链到 ~/.config/cursor 和 ~/.cursor），重建容器还在。"
+    "`docker exec -it GrokMCP /usr/local/bin/grok --no-leader login --device-auth`。" +
+    "然后再 `docker exec GrokMCP /usr/local/bin/grok --no-leader whoami --format json`，isAuthenticated 为 true 才算。" +
+    "统一版把会话写进已挂载的 auth.json 顶层键 cursor::session（字段名仍是 key / refresh_token，不要打印值）。" +
+    "可以没有 $XDG_CONFIG_HOME/cursor/auth.json。启动日志 cursorAuth=no 只说明旧探测没看到那份 xdg 文件，不代表 whoami 未登录。"
   );
 }
 

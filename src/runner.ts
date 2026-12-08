@@ -66,10 +66,9 @@ export function sanitizeChildEnv(
 }
 
 /**
- * Unified grok 2.x whoami reads the Cursor credential
- * (`$XDG_CONFIG_HOME/cursor/auth.json`), not the public CLI's OIDC slot in
- * auth.json. Keep that file under the mounted GROK_HOME so `grok login`
- * inside the container survives without a second volume.
+ * Unified grok 2.x whoami reads `cursor::session` inside `$GROK_HOME/auth.json`
+ * (key / refresh_token). Some builds also look at `$XDG_CONFIG_HOME/cursor/auth.json`.
+ * Keep XDG under the mounted GROK_HOME so either location survives without a second volume.
  */
 function withUnifiedConfigHome(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const grokHome = (env.GROK_HOME ?? "").trim();

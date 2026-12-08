@@ -70,13 +70,15 @@ docker run --rm -i \
 {"status":"unauthenticated","isAuthenticated":false,"hasAccessToken":false,"hasRefreshToken":false,"message":"Not logged in"}
 ```
 
-这不是没挂载，也不是空的 `XAI_API_KEY`。不要改现有的 `docker run`。用**容器里的**二进制登录，凭证会写到已经挂上的 `/root/.grok/xdg`（`XDG_CONFIG_HOME`，并链到 `~/.config/cursor` 和 `~/.cursor`）：
+这不是没挂载，也不是空的 `XAI_API_KEY`。不要改现有的 `docker run`。用**容器里的**二进制登录。统一版成功后，会话在已挂载的 `auth.json` 顶层键 `cursor::session`（字段名是 `key` / `refresh_token`，不要把值打出来）。`$XDG_CONFIG_HOME/cursor/auth.json` 可以没有。
 
 ```bash
-docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok login --device-auth
-docker exec GrokMCP /usr/local/bin/grok whoami --format json
+docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok --no-leader login --device-auth
+docker exec GrokMCP /usr/local/bin/grok --no-leader whoami --format json
 docker exec GrokMCP /usr/local/bin/grok --version
 ```
+
+`whoami` 慢，通常不是 MCP。统一版二进制大约 310MB，冷启动要几秒，并且会刷新 Cursor 会话。如果要十几秒以上，多半是挂载进来的 `~/.grok/config.toml` 开了 `[cli] use_leader = true`，CLI 去连宿主机的 `~/.grok/leader.sock`。上面的 `--no-leader` 让它不要等那个 socket。现有镜像不用改 `docker run` 也能这么跑。新镜像会把 `GROK_LEADER_SOCKET` 设成 `/tmp/grok-mcp-leader.sock`，MCP 自己的调用也会带 `--no-leader`。
 
 镜像设了 `NO_OPEN_BROWSER=1`。如果这只二进制没有 `--device-auth`，去掉它再跑，终端会打印链接，在宿主机浏览器打开。浏览器打开 `cursor.com`、页面上写 Cursor，都是统一版的正常登录（`surface=grok-build`、`unified_login=1`）。终端打印 `Signed in`，并且 `whoami` 里 `isAuthenticated` 为 `true`，才算登录成功。MCP 下一次调用就用这份凭证，不用重建容器。
 
@@ -121,17 +123,25 @@ docker exec GrokMCP /usr/local/bin/grok --version
 容器启动时 stderr 有一行：
 
 ```text
-grok-cli-mcp: HOME=/root GROK_HOME=/root/.grok auth.json=yes cursorAuth=no XDG_CONFIG_HOME=/root/.grok/xdg XAI_API_KEY=unset
+grok-cli-mcp: HOME=/root GROK_HOME=/root/.grok auth.json=yes cursorAuth=session XDG_CONFIG_HOME=/root/.grok/xdg XAI_API_KEY=unset bwrapNamespaces=0 leaderSocket=/tmp/grok-mcp-leader.sock
 ```
 
-`auth.json=yes` 同时 `cursorAuth=no`，就是公开版登录过、统一版还没登录。统一版登录成功后 `cursorAuth` 会变成有凭证。
+`cursorAuth` 有三个值：
 
-不经过 MCP，直接看 CLI：
+| 值 | 含义 |
+| --- | --- |
+| `session` | `auth.json` 里有顶层键 `cursor::session`。这是统一版登录。`whoami` 的 `isAuthenticated: true` 对得上。旧镜像只查 `xdg/cursor/auth.json`，所以同样这份文件会打印 `cursorAuth=no`，那不代表没登录 |
+| `file` | 没有 `cursor::session`，但 `xdg/cursor/auth.json`（或 `~/.config/cursor`、`~/.cursor`）存在 |
+| `no` | 上面都没有 |
+
+`auth.json=yes` 同时 `cursorAuth=no`，并且容器 `whoami` 仍是 `hasAccessToken: false`，才是公开版登录过、统一版还不认。`whoami` 已经是 `isAuthenticated: true` 时，以 `whoami` 为准。
+
+不经过 MCP，直接看 CLI（加上 `--no-leader`，避免卡在宿主机的 leader socket）：
 
 ```bash
-docker exec GrokMCP /usr/local/bin/grok whoami --format json
+docker exec GrokMCP /usr/local/bin/grok --no-leader whoami --format json
 docker exec GrokMCP /usr/local/bin/grok --version
-docker exec GrokMCP /usr/local/bin/grok models
+docker exec GrokMCP /usr/local/bin/grok --no-leader models
 ```
 
 容器里这一行必须带 `[unified]`。宿主机 `grok --version` 可以是不带这个标记的 `1.0.106`，那只说明宿主机的登录不能给容器用。
@@ -151,12 +161,43 @@ docker exec GrokMCP /usr/local/bin/grok models
 | `bypassPermissions` | `--permission-mode bypassPermissions` |
 | `plan` | `--permission-mode plan` |
 | `always-approve`（别名 `yolo`）或 `always_approve: true` | `--always-approve` |
-| `read-only` | `--sandbox read-only` 加 `--permission-mode dontAsk` |
-| `sandbox` | `strict` / `read-only` / `workspace` / `enabled` / `disabled` |
+| `read-only` | 能建 namespace 时：`--sandbox read-only` 加 `--permission-mode dontAsk`。不能建时见下一节，不传 `--sandbox` |
+| `sandbox` | `strict` / `read-only` / `workspace` / `enabled` / `disabled`。namespace 不可用时这些 `--sandbox` 会被略过 |
 | `no_plan: true` | `--no-plan`。不能和 `plan` 一起用 |
 | `output_format` | `plain` `json` `streaming-json` `streaming-messages-json` `stream-json` |
 
-`grok_review` 固定只读沙箱，不受上限放松。`read-only` 需要容器里的 `bwrap`（镜像已装）。
+`grok_review` 固定 `--permission-mode dontAsk`。能建 namespace 时再加 `--sandbox read-only`。镜像里已经装了 `bwrap`，但默认 Docker 仍可能不让它建 namespace。
+
+## 只读和 bwrap
+
+`permission_mode: read-only`（以及上限本身是 `read-only` 时不传模式）会让 Grok 跑 `--sandbox read-only`。Linux 上这个沙箱用 `bwrap` 新建 user/mount namespace。默认的 `docker run` **没有** `--privileged`，也没有 `SYS_ADMIN`，于是 CLI 直接退出：
+
+```text
+bwrap: Creating new namespace failed: Operation not permitted
+```
+
+这不是登录问题，也不是挂载错了。不要为了这个去改现有的 `-v` / `-e`，也不要加空的 `XAI_API_KEY`。
+
+去掉 `-e GROK_MCP_PERMISSION_CEILING=read-only` **不会**让失败消失：调用方仍然传 `permission_mode: read-only` 时，旧镜像还是会加 `--sandbox read-only`。上限变松只是允许更松的模式，没有关掉沙箱。
+
+新镜像在启动时探测一次。探测失败（日志 `bwrapNamespaces=0`）时：
+
+- 不再传 `--sandbox`
+- 仍然传 `--permission-mode dontAsk`，以及 `Read` / `Grep` / `Glob`（review 另加只读的 `git diff` / `status` / `log`）
+- 返回里 `sandboxEnforced` 为 `false`，并带 `sandboxNote`
+- 权限上限没有放宽。`always-approve` 在 `read-only` 上限下照样被拒绝
+
+内存占用可以让它读 `/proc/meminfo`。不要为了绕过 bwrap 把模式改成 `yolo`。
+
+只有确实需要 OS 级沙箱时，才在**原命令之外**追加（不要删已有的挂载和环境变量）：
+
+```bash
+--cap-add SYS_ADMIN --security-opt apparmor=unconfined
+```
+
+然后可以加 `-e GROK_MCP_BWRAP_NAMESPACES=1`。要在探测失败时直接拒绝而不是跳过 `--sandbox`，再加 `-e GROK_MCP_REQUIRE_BWRAP=1`。
+
+重建容器之后，如果对话里说「没有接入 grok MCP」，看 `docker logs`。有 `http ready` 就是进程在，客户端要重新连 `http://127.0.0.1:8080/mcp`。那不是服务器把工具卸掉了。
 
 右下角的 **Grok 4.7** 是模型 id `grok-4.7`，**(high)** 是 effort。`grok models` 里带星号的 default 可以是另一个 id，本服务没传 `model` 时仍然用 `grok-4.7`。
 
@@ -332,7 +373,10 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 单次 CLI 超时 |
 | `GROK_BINARY` | 镜像里 `/usr/local/bin/grok` | CLI 路径 |
 | `XAI_API_KEY` | 不设置 | 仅在不用挂载时传入非空 key。空值会被丢掉 |
-| `XDG_CONFIG_HOME` | `/root/.grok/xdg` | 统一版 Cursor 凭证目录，落在已挂载的 `~/.grok` 里 |
+| `XDG_CONFIG_HOME` | `/root/.grok/xdg` | 部分构建仍会把 Cursor 文件写到这里，所以放在已挂载的 `~/.grok` 里。统一版当前会话在 `auth.json` 的 `cursor::session` |
+| `GROK_LEADER_SOCKET` | `/tmp/grok-mcp-leader.sock` | 不要连挂载进来的宿主机 `~/.grok/leader.sock`。`docker exec` 继承镜像里的这个值 |
+| `GROK_MCP_BWRAP_NAMESPACES` | 启动时探测 | `0` 时只读不传 `--sandbox`。不要为了它改 `docker run`，entrypoint 自己会设 |
+| `GROK_MCP_REQUIRE_BWRAP` | 不设置 | `1` 时 namespace 不可用就直接拒绝，而不是跳过 `--sandbox` |
 | `NO_OPEN_BROWSER` | `1` | 容器里 `grok login` 打印链接，不调用 `xdg-open` |
 
 容器内 `GROK_HOME` 固定 `/root/.grok`。不要把宿主机路径用 `-e GROK_HOME=` 传进去。

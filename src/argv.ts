@@ -10,6 +10,7 @@ import {
   normalizePermissionMode,
   normalizeSandbox,
 } from "./config.js";
+import { SANDBOX_UNAVAILABLE_NOTE } from "./parse.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -65,6 +66,9 @@ export interface BuiltCommand {
   cwd?: string;
   permissionMode: PermissionMode;
   sandbox?: SandboxProfile;
+  /** False when --sandbox was skipped because bwrap cannot create a namespace. */
+  sandboxEnforced: boolean;
+  sandboxNote?: string;
   alwaysApprove: boolean;
 }
 
@@ -144,16 +148,27 @@ function resolveSandbox(ceiling: PermissionMode, mode: PermissionMode, requested
   return sandbox;
 }
 
+export function bwrapNamespacesEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = (env.GROK_MCP_BWRAP_NAMESPACES ?? "").trim().toLowerCase();
+  return raw !== "0" && raw !== "false" && raw !== "no";
+}
+
+export function bwrapRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  const raw = (env.GROK_MCP_REQUIRE_BWRAP ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes";
+}
+
 export function permissionArgs(
   mode: PermissionMode,
   kind: "query" | "review",
   sandbox?: SandboxProfile,
   alwaysApprove = false,
+  namespaces = true,
 ): string[] {
   if (kind === "review" || mode === "read-only") {
-    const args = [
-      "--sandbox",
-      "read-only",
+    const args: string[] = [];
+    if (namespaces) args.push("--sandbox", "read-only");
+    args.push(
       "--permission-mode",
       "dontAsk",
       "--allow",
@@ -162,7 +177,7 @@ export function permissionArgs(
       "Grep",
       "--allow",
       "Glob",
-    ];
+    );
     if (kind === "review") {
       args.push(
         "--allow",
@@ -177,7 +192,7 @@ export function permissionArgs(
   }
 
   const args: string[] = [];
-  if (sandbox) args.push("--sandbox", sandbox);
+  if (sandbox && namespaces) args.push("--sandbox", sandbox);
   if (alwaysApprove || mode === "always-approve") args.push("--always-approve");
   if (
     mode === "acceptEdits" ||
@@ -218,8 +233,18 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
     throw new Error("no_plan cannot be combined with permission_mode plan (--no-plan vs --permission-mode plan)");
   }
 
+  const kind = req.kind ?? "query";
+  const namespaces = bwrapNamespacesEnabled();
+  const wantsOsSandbox = kind === "review" || permissionMode === "read-only" || sandbox !== undefined;
+  if (wantsOsSandbox && !namespaces && bwrapRequired()) {
+    throw new Error(`GROK_MCP_REQUIRE_BWRAP=1，但容器建不了 namespace。${SANDBOX_UNAVAILABLE_NOTE}`);
+  }
+  const sandboxEnforced = wantsOsSandbox && namespaces;
+  const sandboxNote = wantsOsSandbox && !namespaces ? SANDBOX_UNAVAILABLE_NOTE : undefined;
+
   const format = req.outputFormat ?? "json";
   const args = [
+    "--no-leader",
     "--no-auto-update",
     "--no-alt-screen",
     "--output-format",
@@ -249,12 +274,22 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
 
   const alwaysApprove = wantsApprove && (req.kind ?? "query") !== "review" && permissionMode !== "read-only";
   if (req.noPlan) args.push("--no-plan");
-  args.push(...permissionArgs(permissionMode, req.kind ?? "query", sandbox, alwaysApprove));
-  return { args, model, effort, cwd, permissionMode, sandbox, alwaysApprove };
+  args.push(...permissionArgs(permissionMode, kind, sandbox, alwaysApprove, namespaces));
+  return {
+    args,
+    model,
+    effort,
+    cwd,
+    permissionMode,
+    sandbox: sandboxEnforced ? sandbox ?? (kind === "review" || permissionMode === "read-only" ? "read-only" : undefined) : undefined,
+    sandboxEnforced,
+    sandboxNote,
+    alwaysApprove,
+  };
 }
 
 export function buildModelsArgs(): string[] {
-  return ["models"];
+  return ["--no-leader", "models"];
 }
 
 export function buildSessionsArgs(opts: {
@@ -266,7 +301,7 @@ export function buildSessionsArgs(opts: {
   if (query.startsWith("-")) throw new Error("sessions query must not start with '-'");
   if (/[\0\r\n]/.test(query)) throw new Error("sessions query contains invalid characters");
 
-  const args = ["sessions"];
+  const args = ["--no-leader", "sessions"];
   if (query) args.push("search", query);
   else args.push("list");
 

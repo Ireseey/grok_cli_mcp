@@ -51,14 +51,16 @@ ENV PATH="/usr/local/bin:${PATH}" \
     GROK_MCP_HOST=0.0.0.0 \
     GROK_MCP_PORT=8080 \
     XDG_CONFIG_HOME=/root/.grok/xdg \
+    GROK_LEADER_SOCKET=/tmp/grok-mcp-leader.sock \
     NO_OPEN_BROWSER=1
 
 # Do not set XAI_API_KEY here. An empty value overrides the mounted ~/.grok login.
-# XDG_CONFIG_HOME is under GROK_HOME on purpose. Unified 2.x whoami reads
-# $XDG_CONFIG_HOME/cursor/auth.json (Cursor accessToken), not the public CLI's
-# https://auth.x.ai:: slot in auth.json. Keeping it on the existing mount means
-# `docker exec ... grok login` persists without a second volume.
-# NO_OPEN_BROWSER makes that login print a URL instead of calling xdg-open.
+# Unified 2.x whoami reads the cursor::session key in $GROK_HOME/auth.json.
+# XDG_CONFIG_HOME stays under that mount for builds that still write
+# $XDG_CONFIG_HOME/cursor/auth.json. docker exec does not re-run the entrypoint,
+# so GROK_LEADER_SOCKET must be image ENV: otherwise whoami attaches to the
+# host's ~/.grok/leader.sock from the mount and sits there.
+# NO_OPEN_BROWSER makes login print a URL instead of calling xdg-open.
 # Pass a real key only when you are not using `grok login` on the host:
 #   docker run -e XAI_API_KEY=xai-... ...
 # Preferred: -v "$HOME/.grok:/root/.grok"

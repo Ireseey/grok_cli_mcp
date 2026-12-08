@@ -6,6 +6,7 @@
 import { appendFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
+const cmd = args.filter((item) => item !== "--no-leader");
 const log = process.env.GROK_MOCK_LOG;
 if (log) appendFileSync(log, `${JSON.stringify(args)}\n`);
 
@@ -18,7 +19,7 @@ function has(flag) {
   return args.includes(flag);
 }
 
-if (args[0] === "whoami") {
+if (cmd[0] === "whoami") {
   if (process.env.GROK_MOCK_UNAUTH === "1") {
     process.stdout.write(
       `${JSON.stringify({
@@ -48,7 +49,7 @@ if (args.includes("--version")) {
   process.exit(0);
 }
 
-if (args[0] === "models") {
+if (cmd[0] === "models") {
   if (process.env.GROK_MOCK_UNAUTH === "1") {
     process.stdout.write(
       "You are not authenticated.\n\nDefault model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n",
@@ -61,7 +62,7 @@ if (args[0] === "models") {
   process.exit(0);
 }
 
-if (args[0] === "sessions") {
+if (cmd[0] === "sessions") {
   process.stdout.write(
     "SESSION ID                            SUMMARY\n11111111-1111-4111-8111-111111111111  mock session\n",
   );
@@ -92,6 +93,10 @@ if (has("-p") || has("--single")) {
       ].join("\n") + "\n",
     );
     process.exit(0);
+  }
+  if (process.env.GROK_MOCK_MODE === "bwrap") {
+    process.stderr.write("bwrap: Creating new namespace failed: Operation not permitted\n");
+    process.exit(1);
   }
   process.stdout.write(
     JSON.stringify({

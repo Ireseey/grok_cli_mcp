@@ -148,6 +148,39 @@ test("read-only ceiling and review never pass always-approve", async () => {
   });
 });
 
+test("bwrap namespace failure is explained and read-only can skip the flag", async () => {
+  await withStdioServer({ GROK_MOCK_MODE: "bwrap", GROK_MCP_PERMISSION_CEILING: "read-only" }, async (client) => {
+    const result = await client.callTool({
+      name: "grok_query",
+      arguments: { prompt: "memory", effort: "xhigh", permission_mode: "read-only" },
+    });
+    assert.equal(result.isError, true);
+    const body = toolJson(result);
+    assert.match(String(body.text), /namespace/);
+    assert.match(String(body.text), /不要改现有的 -v/);
+    assert.equal((body.argv as string[])[(body.argv as string[]).indexOf("--sandbox") + 1], "read-only");
+  });
+
+  await withStdioServer(
+    { GROK_MCP_PERMISSION_CEILING: "read-only", GROK_MCP_BWRAP_NAMESPACES: "0" },
+    async (client) => {
+      const body = toolJson(
+        await client.callTool({
+          name: "grok_query",
+          arguments: { prompt: "memory", effort: "xhigh", permission_mode: "read-only" },
+        }),
+      );
+      const argv = body.argv as string[];
+      assert.equal(body.ok, true);
+      assert.equal(body.sandboxEnforced, false);
+      assert.equal(argv.includes("--sandbox"), false);
+      assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
+      assert.equal(argv[argv.indexOf("--effort") + 1], "xhigh");
+      assert.match(String(body.sandboxNote), /sandboxEnforced=false/);
+    },
+  );
+});
+
 test("plain output falls back when JSON parsing fails", async () => {
   await withStdioServer({ GROK_MOCK_MODE: "plain" }, async (client) => {
     const body = toolJson(await client.callTool({ name: "grok_query", arguments: { prompt: "plain please" } }));
@@ -174,7 +207,7 @@ test("models and sessions tools call the matching subcommands", async () => {
     const modelBody = toolJson(models);
     assert.equal(modelBody.unauthenticated, true);
     assert.match(String(modelBody.text), /not authenticated/i);
-    assert.deepEqual(modelBody.argv, ["models"]);
+    assert.deepEqual(modelBody.argv, ["--no-leader", "models"]);
     const whoami = modelBody.whoami as { hasAccessToken?: boolean; hasRefreshToken?: boolean };
     assert.equal(whoami.hasAccessToken, false);
     assert.equal(whoami.hasRefreshToken, false);
@@ -186,7 +219,7 @@ test("models and sessions tools call the matching subcommands", async () => {
       await client.callTool({ name: "grok_sessions", arguments: { query: "refactor", limit: 3 } }),
     );
     assert.equal(sessions.ok, true);
-    assert.deepEqual(sessions.argv, ["sessions", "search", "refactor", "--limit", "3"]);
+    assert.deepEqual(sessions.argv, ["--no-leader", "sessions", "search", "refactor", "--limit", "3"]);
   });
 });
 
