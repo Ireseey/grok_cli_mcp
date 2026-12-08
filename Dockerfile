@@ -87,7 +87,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /src/dist ./dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
+COPY scripts/legacy-auth-net.sh /usr/local/bin/legacy-auth-net.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/legacy-auth-net.sh
 
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

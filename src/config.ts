@@ -132,7 +132,7 @@ export function resolveGrokBinary(
     const model = (env.GROK_MCP_DEFAULT_MODEL ?? "").trim();
     if (!model || model === HARD_DEFAULT_MODEL) {
       warnings.push(
-        "GROK_MCP_CLI=legacy keeps -m grok-4.7 unless GROK_MCP_DEFAULT_MODEL is another id. The stable CLI may not list grok-4.7; run grok-legacy models.",
+        "GROK_MCP_CLI=legacy keeps -m grok-4.7 unless GROK_MCP_DEFAULT_MODEL is another id. grok-legacy 1.0.106 with no login lists only grok-4.6 (the starred default) and grok-4.5. If models still has no grok-4.7 after the https://auth.x.ai:: login, set GROK_MCP_DEFAULT_MODEL=grok-4.6.",
       );
     }
     return { binary: legacyPath, channel };

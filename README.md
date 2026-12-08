@@ -133,7 +133,7 @@ docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader
 docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock usage --json
 ```
 
-`usage --json` 和 MCP 工具 `grok_usage` 看的是这只稳定版的订阅。不要对它跑 `grok update --channel unified`，那会把它换成新版。稳定版没有 `whoami`。`grok-4.7` 不一定在它的 `models` 里；看星号，需要的话再把 `GROK_MCP_DEFAULT_MODEL` 改成那个 id，或者单次调用传 `model`。
+`usage --json` 和 MCP 工具 `grok_usage` 看的是这只稳定版的订阅。不要对它跑 `grok update --channel unified`，那会把它换成新版。稳定版没有 `whoami`。镜像默认模型仍是 `grok-4.7`，不要改成统一版。未登录的 `grok-legacy 1.0.106 models` 只有 `* grok-4.6` 和 `grok-4.5`，没有 `grok-4.7`。登录进 `https://auth.x.ai::` 之后如果 `models` 里还是没有，把 `GROK_MCP_DEFAULT_MODEL` 改成星号上的 `grok-4.6`，或者单次调用传 `model`。
 
 登录如果打印：
 
@@ -141,14 +141,32 @@ docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-lea
 error sending request for url (https://auth.x.ai/oauth2/device/code): client error (Connect): operation timed out
 ```
 
-这不是密钥错了，是容器连不上 `https://auth.x.ai`。统一版登录走的是另一台主机，所以那边能通、这边超时。稳定版会读 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`。把宿主机已经在用的代理追加到现有 `docker run` 上，不要改挂载：
+这是 TCP 连到解析出来的地址超时，HTTP 还没发出去。不是没挂载，不是空的 `XAI_API_KEY`，也不是这个 URL 该改成 GET。`login --device-auth` 自己会 POST `/oauth2/device/code`。浏览器打开同一个地址显示「该网页无法正常运作」，是因为 GET 返回 405、`Allow: POST`。服务没有挂。
+
+`--net=host` 只共享网络命名空间。容器里的 `/etc/resolv.conf` 仍可能和宿主机浏览器不是同一份结果，所以不要用 `172.17.0.1`，也不要因为这句超时就加 `HTTPS_PROXY`。`172.17.0.1` 在 host 网络下不是出口；容器里的 `127.0.0.1` 就是宿主机的回环。先在宿主机和容器里各跑一遍，对比解析和连通，不要改挂载：
 
 ```bash
--e HTTPS_PROXY=http://172.17.0.1:端口
--e HTTP_PROXY=http://172.17.0.1:端口
+getent ahostsv4 auth.x.ai
+getent ahostsv6 auth.x.ai
+curl -4 -sS -o /dev/null -w 'v4 %{http_code} ip=%{remote_ip} connect=%{time_connect}\n' --connect-timeout 5 https://auth.x.ai/
+curl -6 -sS -o /dev/null -w 'v6 %{http_code} ip=%{remote_ip} connect=%{time_connect}\n' --connect-timeout 5 https://auth.x.ai/
+curl -4 -sS -D - -o /dev/null --connect-timeout 5 -X POST https://auth.x.ai/oauth2/device/code -H 'content-type: application/x-www-form-urlencoded' --data ''
 ```
 
-`172.17.0.1` 是默认 docker0 上网桥看宿主机的地址，以你机器上的为准。容器里的 `127.0.0.1` 不是宿主机。`docker exec` 不会带上宿主机 shell 里的代理，所以必须写进容器。Clash、Surge 的 fake-ip 会把名字解析成 `198.18.0.0/15`，这只 CLI 会自己解析并拒绝，设了 `HTTPS_PROXY` 也一样。把 `auth.x.ai` 改成真实 IP，或换一个不是 fake-ip 的代理。
+容器里就是在前面加 `docker exec GrokMCP`。POST 收到 HTTP 400、正文 `client_id is required`，说明 TCP 和这条路由是通的。GET 则是 405。
+
+- 只有 AAAA 连不上、A 能连上：这只 CLI 的 connect 会先卡在 AAAA 上，直到超时，报的就是上面那句。`GROK_MCP_CLI=legacy` 时入口会做同样的探测，确认之后才把可用的 A 写进容器自己的 `/etc/hosts`。不写进挂载，不加代理，不改 `docker run`。
+- 解析到 `198.18.0.0/15`：这是 fake-ip。不要把这个地址写进 `/etc/hosts`。入口会再向 `1.1.1.1` / `8.8.8.8` 要一条 A，并且只有 `curl --resolve` 连得上才钉那条真实 A。公共 DNS 也失败时，用宿主机 `getent` 里的真实 A 自己写进容器 `/etc/hosts`。不要为此加代理。
+- 两边 `curl -4` 都超时：不是「统一版走另一台主机所以那边能通」。不要改用 `/usr/local/bin/grok login`。那只二进制记的是 cursor.com。
+
+`grok-legacy login --help` 里 `--oauth` 是 Force browser (loopback) login，不请求 `/oauth2/device/code`。它在 `127.0.0.1` 上等回调。`--net=host` 下宿主机浏览器打开终端印出的授权链接即可，会话写进已挂载的 `auth.json` 的 `https://auth.x.ai::`。换 token 仍然要 CLI 能连上 `auth.x.ai`；AAAA 黑洞没钉之前，回环能通、换 token 还是同样的 Connect timeout，文件里不会多出这个槽。
+
+```bash
+docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --oauth
+docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock usage --json
+```
+
+`usage --json` 确认是 SuperGrok，不是 cursor.com。不要跑 `grok update --channel unified`，也不要改 `/usr/local/bin/grok`。
 
 API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
 

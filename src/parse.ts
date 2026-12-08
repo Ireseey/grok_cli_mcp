@@ -229,9 +229,14 @@ export function explainLegacyAuth(authPath: string, oidcHasKey: boolean): string
     );
   }
   return (
-    `${authPath} 没有 https://auth.x.ai::。GROK_MCP_CLI=legacy 时用稳定版登录，不要用统一版的 whoami：` +
+    `${authPath} 没有 https://auth.x.ai::。GROK_MCP_CLI=legacy 时用稳定版登录，不要用统一版：` +
     "`docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --device-auth`。" +
-    "同一份 auth.json 可以同时留下 cursor::session。查额度：`grok-legacy usage --json`。不要加空的 XAI_API_KEY，也不要 grok update --channel unified。"
+    "若这句是 `https://auth.x.ai/oauth2/device/code` 的 Connect operation timed out，那是 TCP 没连上解析出来的地址，不是没挂载。浏览器 GET 这个路径是 405 Allow: POST，CLI 本来就 POST，不要把它当成服务挂了。" +
+    "先对比容器和宿主机的 getent ahostsv4/ahostsv6 与 curl -4/curl -6。只有 AAAA 连不上或解析到 198.18.0.0/15 才按这个修。不要加 HTTPS_PROXY，也不要写 172.17.0.1（--net=host 下那不是出口）。" +
+    "device-auth 仍连不上时用 loopback，不要换成统一版 login：" +
+    "`docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock login --oauth`。" +
+    "--oauth 绑在 127.0.0.1，--net=host 下宿主机浏览器打得开。换 token 仍要能连上 auth.x.ai，所以 AAAA 黑洞要先钉可用的 A。成功后 `grok-legacy usage --json` 应是 SuperGrok，不是 cursor.com。" +
+    "同一份 auth.json 可以留下 cursor::session。不要加空的 XAI_API_KEY，也不要 grok update --channel unified。"
   );
 }
 
