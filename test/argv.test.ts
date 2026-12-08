@@ -165,9 +165,12 @@ test("always-approve and auto-review map onto CLI flags without changing the old
       ),
     /exceeds/,
   );
+  const planned = buildHeadlessArgs({ prompt: "go", permissionMode: "plan" }, loadConfig({}));
+  assert.equal(planned.permissionMode, "plan");
+  assert.equal(planned.args[planned.args.indexOf("--permission-mode") + 1], "plan");
   assert.throws(
-    () => buildHeadlessArgs({ prompt: "go", permissionMode: "plan" }, loadConfig({})),
-    /not a headless flag/,
+    () => buildHeadlessArgs({ prompt: "go", permissionMode: "plan", noPlan: true }, loadConfig({})),
+    /cannot be combined/,
   );
 });
 

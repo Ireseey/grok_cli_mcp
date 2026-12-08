@@ -30,7 +30,7 @@ docker pull ghcr.io/ireseey/grok-cli-mcp:latest
 
 ```bash
 # 宿主机登录一次。凭证写在 ~/.grok（含 auth.json、会话、config.toml）
-curl -fsSL https://x.ai/cli/install.sh | bash
+curl -fsSL https://x.ai/cli/unified/install.sh | bash
 grok login
 test -f "$HOME/.grok/auth.json" && echo "login ok"
 ```
@@ -162,23 +162,22 @@ TUI 用 `Shift+Tab` 轮换会话模式。状态栏上的 **auto-review**、**alw
 | CLI 上看到的 | 环境变量（省略时的默认） | 工具参数 | 实际 argv |
 | --- | --- | --- | --- |
 | `Grok 4.7` | `GROK_MCP_DEFAULT_MODEL=grok-4.7` | `model` | `-m grok-4.7` |
-| `(low)` | `GROK_MCP_DEFAULT_EFFORT=low` | `effort: "low"` | `--effort low` |
-| `(medium)` | `…=medium` | `effort: "medium"` | `--effort medium` |
-| `(high)`，默认 | `…=high` | `effort: "high"` | `--effort high` |
-| `(xhigh)` | `…=xhigh` | `effort: "xhigh"` | `--effort xhigh` |
-| 旧 CLI 的 max | `…=max` | `effort: "max"` | `--effort max` |
+| `(low)` / `(medium)` / `(high)` / `(xhigh)` | `GROK_MCP_DEFAULT_EFFORT` 同名 | `effort` 同名 | `--effort <level>` |
+| 另外还有 `none`、`minimal`、`max` | 同上 | 同上 | CLI 2.0 接受的全部档位是 `none` `minimal` `low` `medium` `high` `xhigh` `max` |
 
-`low` / `medium` / `high` / `xhigh` 对应当前菜单。`max` 会原样传给 `--effort`；不认识它的 CLI 会立刻返回错误 JSON，不会静默降级。
+`none` / `minimal` / `low` / `medium` / `high` / `xhigh` / `max` 都是当前 Grok Build（`grok 2.0`，`--effort`，别名 `--reasoning-effort`）会接受的值。右下角括号里的 `high` 只是这一档，不是模型名的一部分。默认仍是 `high`。
 
 ### 权限与状态栏模式
 
-| CLI 状态 | 含义 | `GROK_MCP_PERMISSION_CEILING` | 工具参数 `permission_mode` | 实际 argv |
+这些名字都能在当前 Grok Build 里对上，但不全是同一个旗标。依据是 `grok 2.0.15` 的 `--help`：`--permission-mode` 的取值是 `default`、`acceptEdits`、`auto`、`dontAsk`、`bypassPermissions`、`plan`。另有 `--always-approve`、`--no-plan`、`--sandbox`、`--effort`。
+
+| CLI 状态 | 在 CLI 里是什么 | `GROK_MCP_PERMISSION_CEILING` | 工具参数 `permission_mode` | 实际 argv |
 | --- | --- | --- | --- | --- |
-| （沿用配置） | 不额外加旗标，读 `~/.grok/config.toml` 的 `[ui] permission_mode` | `default`（默认） | `default` | 无 |
-| `auto-review` | Auto：分类器自动放行安全工具 | `auto-review` 或 `auto` | `auto-review` 或 `auto` | `--permission-mode auto` |
-| `always-approve` | 工具调用不再询问（`deny` 仍然生效） | `yolo` 或 `always-approve` | `yolo` 或 `always-approve` | `--always-approve` |
-| 只读 | 沙箱只读，未允许的动作直接拒绝 | `read-only` | `read-only` | `--sandbox read-only --permission-mode dontAsk`，并允许 `Read` / `Grep` / `Glob` |
-| `plan` | 会话模式：先写计划，和权限档是两件事 | 没有对应的上限值 | **不要**传 `permission_mode=plan` | 当前 CLI 没有 `--plan`。`no_plan: true` 才追加 `--no-plan` |
+| （沿用配置） | 不额外加旗标，读 `~/.grok/config.toml` | `default`（默认） | `default` | 无 |
+| `auto-review` | 状态栏文案；旗标值是 `auto`，斜杠命令 `/auto-review` | `auto-review` 或 `auto` | `auto-review` 或 `auto` | `--permission-mode auto` |
+| `always-approve` | `--always-approve`（本服务里的名字 `yolo` 是它的别名，不是 TUI 上的另一个模式） | `yolo` 或 `always-approve` | `yolo` 或 `always-approve` | `--always-approve` |
+| 只读 | `--sandbox read-only` 加上 headless 的 `dontAsk` | `read-only` | `read-only` | `--sandbox read-only --permission-mode dontAsk`，并允许 `Read` / `Grep` / `Glob` |
+| `plan` | `--permission-mode plan`。关掉用 `--no-plan`，不是反过来的开关 | `plan` | `plan` | `--permission-mode plan`。`no_plan: true` 追加 `--no-plan`，不能和 `plan` 一起用 |
 
 单次调用可以更严，不能更松。上限是 `read-only` 时再传 `always-approve` 会直接报错，不会偷偷放开。`grok_review` 无视上限，始终是只读沙箱。
 
@@ -312,8 +311,8 @@ stdout 优先按 JSON 解析（`text`、`sessionId`、`type:error`）。解析�
 | 变量 | 默认 | 含义 |
 | --- | --- | --- |
 | `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 未传 `model` 时的 `-m`。非法值回退到 `grok-4.7` |
-| `GROK_MCP_DEFAULT_EFFORT` | `high` | 未传 `effort` 时的 `--effort`：`low` `medium` `high` `xhigh` `max` |
-| `GROK_MCP_PERMISSION_CEILING` | `default` | `read-only` / `default` / `yolo` / `auto-review`。别名：`always-approve`→`yolo`，`auto`→`auto-review` |
+| `GROK_MCP_DEFAULT_EFFORT` | `high` | 未传 `effort` 时的 `--effort`：`none` `minimal` `low` `medium` `high` `xhigh` `max` |
+| `GROK_MCP_PERMISSION_CEILING` | `default` | `read-only` / `default` / `plan` / `yolo` / `auto-review`。别名：`always-approve`→`yolo`，`auto`→`auto-review` |
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 单次 CLI 超时（毫秒）。到点先 SIGTERM，约 1 秒后 SIGKILL |
 | `GROK_MCP_MAX_STDOUT_BYTES` | `16777216` | 单次 stdout 上限，超出则杀掉进程 |
 | `GROK_BINARY` | `grok`（镜像里是 `/usr/local/bin/grok`） | CLI 可执行文件 |
@@ -367,7 +366,7 @@ curl -s http://127.0.0.1:8080/healthz
 要求 Node.js 22+，并且 `grok` 已在 `PATH` 上（或设置 `GROK_BINARY`）。本机登录过就不需要挂载；同样不要在环境里留一个空的 `XAI_API_KEY`。
 
 ```bash
-curl -fsSL https://x.ai/cli/install.sh | bash
+curl -fsSL https://x.ai/cli/unified/install.sh | bash
 grok login
 cd grok-cli-mcp
 npm ci
@@ -403,9 +402,21 @@ curl -s http://127.0.0.1:8080/healthz
 
 ## 镜像里的 CLI
 
-镜像在构建时用官方脚本安装 Grok CLI，再把实体二进制拷到 `/usr/local/bin/grok`。安装脚本会把 `/usr/local/bin/grok` 指到 `~/.grok/bin/grok`，构建时先拷到临时文件再覆盖，避免两者是同一文件。这样把宿主机 `~/.grok` 挂到 `/root/.grok` 时，不会把 CLI 本身盖掉。
+镜像安装的是 **Grok Build 统一包**（`https://x.ai/cli/unified/install.sh`），和 TUI 里显示 `Grok 4.7 (high)` 的是同一个程序。
 
-认证（`auth.json`）、会话（`~/.grok/sessions`）和 `config.toml` 都来自这个挂载。`docker-entrypoint.sh` 会在拉起 Node 之前丢掉空的 `XAI_API_KEY`，并在 `GROK_HOME` 指向一个容器里不存在的路径时改回 `/root/.grok`。
+不要改回 `https://x.ai/cli/install.sh`。那是旧 CLI：就算 `grok.com` 已经登录，`grok models` 也只打印 `grok-4.6` 和 `grok-4.5`，列表里没有 `grok-4.7`。右下角的 `Grok 4.7` 是统一 CLI 当前会话选中的模型；`(high)` 是 effort，不是模型 id。`grok models` 里带星号的 “default” 是目录默认行，可以和 TUI 当前会话不是同一个（用 API key 时统一 CLI 仍可能把星号打在 `grok-4.6` 上，同时列出 `grok-4.7`）。本服务在没传 `model` 时仍然强制 `-m grok-4.7`。
+
+安装脚本会把 `grok` 链到 `~/.grok/downloads/agent-host-*`（大约 310MB）。构建时把这一份拷到 `/usr/local/bin/grok`，然后删掉镜像里的 `/root/.grok`，避免同一文件打进镜像两次。运行时再把宿主机 `~/.grok` 挂到 `/root/.grok`，登录态和会话来自挂载，二进制用镜像里那份，这样也不会被挂载盖住。
+
+要固定 CLI 版本，构建时传 `--build-arg GROK_CLI_VERSION=2.0.15`。
+
+### 为什么 `docker pull` 每次都很大
+
+Docker 本机存储已经是 overlayfs。它不会让仓库少传数据。少拉取靠的是**层摘要不变**：没改过的层本地已经有了，pull 就跳过。
+
+以前每次发布都在没有缓存的 GitHub runner 上从头 `RUN curl | bash`，Grok 二进制那一层的摘要每次都变，于是 `docker pull` 把 node 基础镜像、apt、310MB 的 CLI 全部再下一次。
+
+[`.github/workflows/main.yml`](.github/workflows/main.yml) 和 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 现在用 Buildx 的 `cache-from` / `cache-to: type=gha,mode=max`。CLI 安装那一层没改 Dockerfile 时会复用，之后的 pull 通常只下有变化的应用层（`dist/`、entrypoint）。第一次 pull、或者改了安装脚本 / `GROK_CLI_VERSION`，仍然要下那 310MB，这是 CLI 本体，不是 overlay 能消掉的。
 
 ## 测试
 

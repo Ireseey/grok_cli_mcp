@@ -1,11 +1,11 @@
 export const HARD_DEFAULT_MODEL = "grok-4.7";
 export const HARD_DEFAULT_EFFORT = "high" as const;
 
-export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
-/** Permission ceiling. `auto-review` is the TUI status label for `--permission-mode auto`. */
-export const CEILINGS = ["read-only", "default", "yolo", "auto-review"] as const;
+/** Permission ceiling. Names follow the Grok Build CLI (`grok --permission-mode` / TUI status). */
+export const CEILINGS = ["read-only", "default", "yolo", "auto-review", "plan"] as const;
 export type PermissionCeiling = (typeof CEILINGS)[number];
 
 export type TransportMode = "stdio" | "http";
@@ -54,6 +54,7 @@ export function normalizePermissionMode(value: string): PermissionCeiling | unde
     return "yolo";
   }
   if (raw === "auto" || raw === "auto-review") return "auto-review";
+  if (raw === "plan") return "plan";
   return undefined;
 }
 

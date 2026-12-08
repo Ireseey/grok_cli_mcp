@@ -68,6 +68,9 @@ jobs:
             type=semver,pattern={{major}}.{{minor}},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=sha,prefix=sha-
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
@@ -75,3 +78,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # Reuse apt, npm, and the Grok CLI layers. Later pulls only download
+          # layers whose digest changed (usually just dist/), not the whole image.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

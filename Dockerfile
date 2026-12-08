@@ -18,18 +18,27 @@ RUN apt-get update \
     zstd \
   && rm -rf /var/lib/apt/lists/*
 
-# Official installer: https://x.ai/cli/install.sh
-# Current installers symlink /usr/local/bin/grok -> ~/.grok/bin/grok (same file).
-# Copy through a temp path so we always leave a distinct binary outside ~/.grok.
-# A bind mount of /root/.grok (auth, sessions) must not hide the CLI.
-RUN curl -fsSL https://x.ai/cli/install.sh | bash \
-  && src="$(readlink -f /root/.grok/bin/grok 2>/dev/null || true)" \
-  && if [ -z "$src" ] || [ ! -f "$src" ]; then src="$(readlink -f "$(command -v grok)")"; fi \
-  && tmp="$(mktemp)" \
-  && cp -L "$src" "$tmp" \
-  && chmod 755 "$tmp" \
-  && mv -f "$tmp" /usr/local/bin/grok \
-  && grok --version
+# Unified Grok Build, the same CLI the TUI uses (footer "Grok 4.7 (high)").
+# Do not use https://x.ai/cli/install.sh here: that legacy CLI's `grok models`
+# catalog is only grok-4.6 and grok-4.5, even after a grok.com login.
+# https://x.ai/cli/unified/install.sh
+# The installer symlinks ~/.grok/bin/grok -> downloads/agent-host-*. Copy the
+# file out, then delete ~/.grok so the image does not ship that ~310MB binary twice.
+# A bind mount of /root/.grok (auth, sessions) must not hide /usr/local/bin/grok.
+ARG GROK_CLI_VERSION=
+RUN set -eu; \
+    if [ -n "${GROK_CLI_VERSION}" ]; then \
+      curl -fsSL https://x.ai/cli/unified/install.sh | bash -s -- "${GROK_CLI_VERSION}"; \
+    else \
+      curl -fsSL https://x.ai/cli/unified/install.sh | bash; \
+    fi; \
+    src="$(readlink -f /root/.grok/bin/grok 2>/dev/null || true)"; \
+    if [ -z "$src" ] || [ ! -f "$src" ]; then src="$(readlink -f "$(command -v grok)")"; fi; \
+    cp -L "$src" /usr/local/bin/grok; \
+    chmod 755 /usr/local/bin/grok; \
+    rm -rf /root/.grok; \
+    rm -f /root/.local/bin/grok /root/.local/bin/agent /root/.local/bin/agent-host /root/.local/bin/gork; \
+    grok --version
 
 ENV PATH="/usr/local/bin:${PATH}" \
     HOME=/root \

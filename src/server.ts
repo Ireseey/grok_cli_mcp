@@ -109,9 +109,9 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
         "Wraps the official Grok CLI in headless mode.",
         `Calls that omit model always pass -m ${config.defaultModel}.`,
         `Default effort is ${config.defaultEffort} (--effort). CLI footer "Grok 4.7 (high)" means model grok-4.7 and effort high.`,
-        `Permission ceiling is ${config.permissionCeiling} (read-only | default | yolo | auto-review).`,
-        "yolo and always-approve both pass --always-approve. auto-review passes --permission-mode auto.",
-        "The TUI status plan is a session mode. Pass no_plan=true for --no-plan. There is no --plan flag.",
+        `Permission ceiling is ${config.permissionCeiling} (read-only | default | yolo | auto-review | plan).`,
+        "yolo and always-approve both pass --always-approve. auto-review passes --permission-mode auto. plan passes --permission-mode plan.",
+        "no_plan=true passes --no-plan and cannot be combined with permission_mode plan.",
         "A per-call permission_mode cannot exceed the ceiling.",
         "New sessions omit session_id. session_id resumes (--resume). continue uses --continue.",
         "new_session creates a UUID session (--session-id) and does not resume.",
@@ -129,7 +129,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
     effort: z
       .enum(EFFORTS)
       .optional()
-      .describe("Reasoning effort forwarded as --effort: low, medium, high, xhigh, or max. Default is high (GROK_MCP_DEFAULT_EFFORT), shown in the CLI footer as (high)."),
+      .describe("Reasoning effort forwarded as --effort (alias of --reasoning-effort): none, minimal, low, medium, high, xhigh, or max. Default is high (GROK_MCP_DEFAULT_EFFORT), shown in the CLI footer as (high)."),
     cwd: z
       .string()
       .optional()
@@ -141,8 +141,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       .string()
       .optional()
       .describe(
-        "Per-call permission mode: read-only, default, yolo, always-approve (alias of yolo), or auto-review (CLI status; --permission-mode auto). " +
-          "Cannot exceed GROK_MCP_PERMISSION_CEILING. plan is a TUI session mode, not this field; set no_plan instead.",
+        "Per-call permission mode: read-only, default, plan (--permission-mode plan), yolo, always-approve (alias of yolo, --always-approve), or auto-review (--permission-mode auto). " +
+          "Cannot exceed GROK_MCP_PERMISSION_CEILING. no_plan=true passes --no-plan and cannot be combined with plan.",
       ),
     no_plan: z
       .boolean()

@@ -14,6 +14,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** Higher rank is more permissive. `default` and `auto-review` are the same rank. */
 const PERMISSION_RANK: Record<PermissionCeiling, number> = {
   "read-only": 0,
+  plan: 1,
   "auto-review": 1,
   default: 1,
   yolo: 2,
@@ -83,15 +84,10 @@ export function resolvePermissionMode(
 ): PermissionCeiling {
   const raw = requested?.trim() ?? "";
   if (!raw) return ceiling;
-  if (raw.toLowerCase() === "plan") {
-    throw new Error(
-      "permission_mode plan is not a headless flag. The TUI status \"plan\" is a session mode, separate from permissions. Pass no_plan=true to send --no-plan, or omit permission_mode.",
-    );
-  }
   const mode = normalizePermissionMode(raw);
   if (!mode) {
     throw new Error(
-      `invalid permission_mode ${JSON.stringify(requested)}; expected read-only, default, yolo, always-approve, or auto-review`,
+      `invalid permission_mode ${JSON.stringify(requested)}; expected read-only, default, yolo, always-approve, auto-review, or plan`,
     );
   }
   if (PERMISSION_RANK[mode] > PERMISSION_RANK[ceiling]) {
@@ -130,6 +126,7 @@ export function permissionArgs(mode: PermissionCeiling, kind: "query" | "review"
   }
   if (mode === "yolo") return ["--always-approve"];
   if (mode === "auto-review") return ["--permission-mode", "auto"];
+  if (mode === "plan") return ["--permission-mode", "plan"];
   return [];
 }
 
@@ -149,6 +146,9 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
   const effort = req.effort ?? config.defaultEffort;
   if (!isEffort(effort)) throw new Error(`invalid effort: ${String(effort)}`);
   const permissionMode = resolvePermissionMode(config.permissionCeiling, req.permissionMode);
+  if (req.noPlan && permissionMode === "plan" && (req.kind ?? "query") !== "review") {
+    throw new Error("no_plan cannot be combined with permission_mode plan");
+  }
 
   const format = req.outputFormat ?? "json";
   const args = [
