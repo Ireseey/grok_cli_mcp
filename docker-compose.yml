@@ -1,6 +1,10 @@
-# Stdio (default) is what MCP clients spawn.
+# Login comes from the host directory `grok login` writes, mounted at /root/.grok.
 #   docker compose run --rm -i grok-mcp
-# HTTP/SSE is optional:
+# Do not set XAI_API_KEY in this file. If the shell variable is empty,
+# `XAI_API_KEY: ${XAI_API_KEY}` injects a blank value and the CLI reports
+# "You are not authenticated" even though ~/.grok is mounted.
+#
+# HTTP/SSE (optional):
 #   docker compose --profile http up grok-mcp-http
 
 services:
@@ -11,16 +15,19 @@ services:
     tty: false
     working_dir: /workspace
     environment:
+      HOME: /root
+      # Inside the container this is the mount point, not the host path.
+      GROK_HOME: /root/.grok
       GROK_MCP_TRANSPORT: stdio
       GROK_MCP_DEFAULT_MODEL: ${GROK_MCP_DEFAULT_MODEL:-grok-4.7}
       GROK_MCP_DEFAULT_EFFORT: ${GROK_MCP_DEFAULT_EFFORT:-high}
       GROK_MCP_PERMISSION_CEILING: ${GROK_MCP_PERMISSION_CEILING:-default}
       GROK_BINARY: ${GROK_BINARY:-/usr/local/bin/grok}
       GROK_MCP_CWD: ${GROK_MCP_CWD:-/workspace}
-      # Set XAI_API_KEY in the shell, then uncomment. An empty value overrides ~/.grok login.
-      # XAI_API_KEY: ${XAI_API_KEY}
+      GROK_MCP_TIMEOUT_MS: ${GROK_MCP_TIMEOUT_MS:-600000}
     volumes:
-      - ${GROK_HOME:-${HOME}/.grok}:/root/.grok
+      # Host login directory -> container GROK_HOME. Required unless you pass a real API key.
+      - ${GROK_HOME_HOST:-${GROK_HOME:-${HOME}/.grok}}:/root/.grok
       - ${GROK_WORKDIR:-.}:/workspace
 
   grok-mcp-http:
@@ -29,6 +36,8 @@ services:
     build: .
     working_dir: /workspace
     environment:
+      HOME: /root
+      GROK_HOME: /root/.grok
       GROK_MCP_TRANSPORT: http
       GROK_MCP_HOST: 0.0.0.0
       GROK_MCP_PORT: 8080
@@ -37,12 +46,11 @@ services:
       GROK_MCP_PERMISSION_CEILING: ${GROK_MCP_PERMISSION_CEILING:-default}
       GROK_BINARY: ${GROK_BINARY:-/usr/local/bin/grok}
       GROK_MCP_CWD: ${GROK_MCP_CWD:-/workspace}
-      # Set XAI_API_KEY in the shell, then uncomment. An empty value overrides ~/.grok login.
-      # XAI_API_KEY: ${XAI_API_KEY}
+      GROK_MCP_TIMEOUT_MS: ${GROK_MCP_TIMEOUT_MS:-600000}
     ports:
       - "${GROK_MCP_HTTP_PORT:-8080}:8080"
     volumes:
-      - ${GROK_HOME:-${HOME}/.grok}:/root/.grok
+      - ${GROK_HOME_HOST:-${GROK_HOME:-${HOME}/.grok}}:/root/.grok
       - ${GROK_WORKDIR:-.}:/workspace
     healthcheck:
       test:

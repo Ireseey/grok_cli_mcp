@@ -33,6 +33,7 @@ RUN curl -fsSL https://x.ai/cli/install.sh | bash \
 
 ENV PATH="/usr/local/bin:${PATH}" \
     HOME=/root \
+    GROK_HOME=/root/.grok \
     GROK_BINARY=/usr/local/bin/grok \
     GROK_MCP_DEFAULT_MODEL=grok-4.7 \
     GROK_MCP_DEFAULT_EFFORT=high \
@@ -41,10 +42,18 @@ ENV PATH="/usr/local/bin:${PATH}" \
     GROK_MCP_HOST=0.0.0.0 \
     GROK_MCP_PORT=8080
 
+# Do not set XAI_API_KEY here. An empty value overrides the mounted ~/.grok login.
+# Pass a real key only when you are not using `grok login` on the host:
+#   docker run -e XAI_API_KEY=xai-... ...
+# Preferred: -v "$HOME/.grok:/root/.grok"
+
 WORKDIR /opt/grok-cli-mcp
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /src/dist ./dist
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 
 WORKDIR /workspace
-ENTRYPOINT ["node", "/opt/grok-cli-mcp/dist/index.js"]
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+

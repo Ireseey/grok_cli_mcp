@@ -164,6 +164,31 @@ test("timeout kills a stuck grok process", async () => {
   });
 });
 
+test("permission_mode alias stays inside the ceiling", async () => {
+  await withStdioServer({ GROK_MCP_PERMISSION_CEILING: "yolo" }, async (client) => {
+    const body = toolJson(
+      await client.callTool({
+        name: "grok_query",
+        arguments: { prompt: "careful", permission_mode: "auto-review", no_plan: true },
+      }),
+    );
+    const argv = body.argv as string[];
+    assert.equal(body.permissionMode, "auto-review");
+    assert.equal(argv[argv.indexOf("--permission-mode") + 1], "auto");
+    assert.ok(argv.includes("--no-plan"));
+    assert.equal(argv.includes("--always-approve"), false);
+  });
+
+  await withStdioServer({ GROK_MCP_PERMISSION_CEILING: "default" }, async (client) => {
+    const result = await client.callTool({
+      name: "grok_query",
+      arguments: { prompt: "nope", permission_mode: "always-approve" },
+    });
+    assert.equal(result.isError, true);
+    assert.match(String(toolJson(result).text), /exceeds/);
+  });
+});
+
 test("streamable HTTP endpoint serves grok_query", async () => {
   process.env.GROK_BINARY = MOCK;
   process.env.GROK_MCP_HTTP_JSON = "1";

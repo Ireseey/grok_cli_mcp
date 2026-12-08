@@ -4,7 +4,8 @@ export const HARD_DEFAULT_EFFORT = "high" as const;
 export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
-export const CEILINGS = ["read-only", "default", "yolo"] as const;
+/** Permission ceiling. `auto-review` is the TUI status label for `--permission-mode auto`. */
+export const CEILINGS = ["read-only", "default", "yolo", "auto-review"] as const;
 export type PermissionCeiling = (typeof CEILINGS)[number];
 
 export type TransportMode = "stdio" | "http";
@@ -32,6 +33,28 @@ export function isEffort(value: string): value is Effort {
 
 export function isCeiling(value: string): value is PermissionCeiling {
   return (CEILINGS as readonly string[]).includes(value);
+}
+
+/**
+ * Map CLI UI names onto the ceiling stored by this server.
+ * `always-approve` is the TUI label for yolo (`--always-approve`).
+ * `auto` / `auto-review` is the TUI label while auto permission mode is on.
+ */
+export function normalizePermissionMode(value: string): PermissionCeiling | undefined {
+  const raw = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  if (!raw) return undefined;
+  if (raw === "read-only" || raw === "readonly") return "read-only";
+  if (raw === "default") return "default";
+  if (
+    raw === "yolo" ||
+    raw === "always-approve" ||
+    raw === "bypasspermissions" ||
+    raw === "bypass-permissions"
+  ) {
+    return "yolo";
+  }
+  if (raw === "auto" || raw === "auto-review") return "auto-review";
+  return undefined;
 }
 
 export function isModelId(value: string): boolean {
@@ -70,13 +93,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     }
   }
 
-  const ceilingRaw = (env.GROK_MCP_PERMISSION_CEILING ?? "").trim().toLowerCase();
+  const ceilingRaw = (env.GROK_MCP_PERMISSION_CEILING ?? "").trim();
   let permissionCeiling: PermissionCeiling = "default";
   if (ceilingRaw) {
-    if (isCeiling(ceilingRaw)) permissionCeiling = ceilingRaw;
+    const normalized = normalizePermissionMode(ceilingRaw);
+    if (normalized) permissionCeiling = normalized;
     else {
       warnings.push(
-        `GROK_MCP_PERMISSION_CEILING=${JSON.stringify(ceilingRaw)} is not one of ${CEILINGS.join(", ")}; using default`,
+        `GROK_MCP_PERMISSION_CEILING=${JSON.stringify(ceilingRaw)} is not one of ${CEILINGS.join(", ")} (aliases: always-approve, auto); using default`,
       );
     }
   }

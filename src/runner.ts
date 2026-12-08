@@ -1,7 +1,64 @@
 import { existsSync } from "node:fs";
+import path from "node:path";
 import { spawn } from "node:child_process";
 import type { AppConfig, Effort, OutputFormat } from "./config.js";
 import { parseGrokOutput, type ParsedGrokOutput } from "./parse.js";
+
+const warned = new Set<string>();
+
+function warnOnce(message: string): void {
+  if (warned.has(message)) return;
+  warned.add(message);
+  console.error(`grok-cli-mcp: ${message}`);
+}
+
+/**
+ * Env passed to the `grok` child.
+ *
+ * A blank `XAI_API_KEY` is still "set". The CLI then prefers API-key auth
+ * over the session in `~/.grok` and returns "You are not authenticated".
+ * Drop it so a mounted login directory wins.
+ *
+ * `GROK_HOME` must be a directory that exists inside this environment.
+ * Host paths such as `/Users/you/.grok` are not visible in Docker; when
+ * `HOME=/root` (or that path is missing) and `/root/.grok` exists, use the mount.
+ */
+export function sanitizeChildEnv(
+  env: NodeJS.ProcessEnv,
+  mount = "/root/.grok",
+): NodeJS.ProcessEnv {
+  const next: NodeJS.ProcessEnv = { ...env };
+
+  if (typeof next.XAI_API_KEY === "string" && next.XAI_API_KEY.trim() === "") {
+    delete next.XAI_API_KEY;
+    warnOnce("ignored empty XAI_API_KEY so it does not override ~/.grok login");
+  }
+
+  const home = (next.HOME ?? "").trim();
+  const requested = (next.GROK_HOME ?? "").trim();
+  const requestedOk = requested !== "" && existsSync(requested);
+  const mountOk = existsSync(mount);
+  const homeIsContainer = home === "" || home === "/root";
+
+  if (requestedOk) return next;
+
+  if (mountOk && (homeIsContainer || requested !== "")) {
+    if (requested && requested !== mount) {
+      warnOnce(`GROK_HOME=${requested} is not available here; using ${mount}`);
+    }
+    next.GROK_HOME = mount;
+    if (!home) next.HOME = "/root";
+    return next;
+  }
+
+  if (requested && home) {
+    const fallback = path.join(home, ".grok");
+    warnOnce(`GROK_HOME=${requested} does not exist; using ${fallback}`);
+    next.GROK_HOME = fallback;
+  }
+
+  return next;
+}
 
 export interface ExecResult {
   exitCode: number | null;
@@ -99,7 +156,7 @@ export async function executeGrok(
 
   const exec = await runProcess(config.grokBinary, args, {
     cwd,
-    env: process.env,
+    env: sanitizeChildEnv(process.env),
     timeoutMs: config.timeoutMs,
     maxStdoutBytes: config.maxStdoutBytes,
   });

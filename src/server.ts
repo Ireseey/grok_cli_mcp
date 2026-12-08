@@ -12,6 +12,11 @@ import { callPayload, executeGrok, type GrokCall } from "./runner.js";
 
 const FORMAT_VALUES = ["json", "streaming-json", "plain"] as const;
 
+export const AUTH_HINT =
+  'Not authenticated. Mount the host login directory: -v "$HOME/.grok:/root/.grok" ' +
+  "(container HOME=/root, GROK_HOME=/root/.grok). Do not pass an empty or unset XAI_API_KEY " +
+  "(-e XAI_API_KEY, or XAI_API_KEY: ${XAI_API_KEY} in Compose). A blank value overrides the mounted session.";
+
 function asText(payload: unknown, isError: boolean) {
   return {
     isError,
@@ -21,6 +26,12 @@ function asText(payload: unknown, isError: boolean) {
 
 function failure(message: string, extra: Record<string, unknown> = {}) {
   return asText({ ok: false, text: message, ...extra }, true);
+}
+
+function annotateAuth(call: GrokCall): GrokCall {
+  const blob = `${call.text}\n${call.stdout}\n${call.stderr}`;
+  if (!looksUnauthenticated(blob) || call.text.includes("Mount the host login")) return call;
+  return { ...call, text: `${call.text}\n\n${AUTH_HINT}` };
 }
 
 async function runHeadless(
@@ -35,6 +46,8 @@ async function runHeadless(
     cwd?: string;
     outputFormat?: OutputFormat;
     kind?: "query" | "review";
+    permissionMode?: string;
+    noPlan?: boolean;
   },
   state: { lastSessionId?: string },
 ) {
@@ -51,6 +64,8 @@ async function runHeadless(
         cwd: input.cwd,
         outputFormat: input.outputFormat,
         kind: input.kind,
+        permissionMode: input.permissionMode,
+        noPlan: input.noPlan,
       },
       config,
     );
@@ -76,7 +91,11 @@ async function runHeadless(
 
   if (call.sessionId) state.lastSessionId = call.sessionId;
   return asText(
-    callPayload(call, { binary: config.grokBinary, permissionCeiling: config.permissionCeiling }),
+    callPayload(annotateAuth(call), {
+      binary: config.grokBinary,
+      permissionCeiling: config.permissionCeiling,
+      permissionMode: built.permissionMode,
+    }),
     !call.ok,
   );
 }
@@ -89,11 +108,15 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       instructions: [
         "Wraps the official Grok CLI in headless mode.",
         `Calls that omit model always pass -m ${config.defaultModel}.`,
-        `Default effort is ${config.defaultEffort} (--effort).`,
-        `Permission ceiling is ${config.permissionCeiling} (read-only | default | yolo).`,
+        `Default effort is ${config.defaultEffort} (--effort). CLI footer "Grok 4.7 (high)" means model grok-4.7 and effort high.`,
+        `Permission ceiling is ${config.permissionCeiling} (read-only | default | yolo | auto-review).`,
+        "yolo and always-approve both pass --always-approve. auto-review passes --permission-mode auto.",
+        "The TUI status plan is a session mode. Pass no_plan=true for --no-plan. There is no --plan flag.",
+        "A per-call permission_mode cannot exceed the ceiling.",
         "New sessions omit session_id. session_id resumes (--resume). continue uses --continue.",
         "new_session creates a UUID session (--session-id) and does not resume.",
         "Prefer the sessionId returned by grok_query when calling grok_resume.",
+        'Login: mount ~/.grok at /root/.grok. Never pass an empty XAI_API_KEY.',
       ].join(" "),
     },
   );
@@ -102,15 +125,29 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
     model: z
       .string()
       .optional()
-      .describe("Override model id. When omitted, the server forces -m to the default (grok-4.7 unless GROK_MCP_DEFAULT_MODEL is set)."),
+      .describe("Override model id. When omitted, the server forces -m to the default (grok-4.7 unless GROK_MCP_DEFAULT_MODEL is set). The CLI footer shows this as Grok 4.7."),
     effort: z
       .enum(EFFORTS)
       .optional()
-      .describe("Reasoning effort forwarded as --effort. Default comes from GROK_MCP_DEFAULT_EFFORT (high)."),
+      .describe("Reasoning effort forwarded as --effort: low, medium, high, xhigh, or max. Default is high (GROK_MCP_DEFAULT_EFFORT), shown in the CLI footer as (high)."),
     cwd: z
       .string()
       .optional()
       .describe("Working directory inside the server filesystem. Passed as --cwd. In Docker this is the mounted path, usually under /workspace."),
+  };
+
+  const permissionFields = {
+    permission_mode: z
+      .string()
+      .optional()
+      .describe(
+        "Per-call permission mode: read-only, default, yolo, always-approve (alias of yolo), or auto-review (CLI status; --permission-mode auto). " +
+          "Cannot exceed GROK_MCP_PERMISSION_CEILING. plan is a TUI session mode, not this field; set no_plan instead.",
+      ),
+    no_plan: z
+      .boolean()
+      .optional()
+      .describe("When true, pass --no-plan to turn plan mode off for this call. Omit to leave the CLI default."),
   };
 
   server.registerTool(
@@ -119,12 +156,14 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       title: "Grok query",
       description:
         "Single headless Grok CLI turn: grok --no-auto-update --no-alt-screen -p <prompt> -m <model> --effort <level> --output-format json. " +
-        "Model defaults to grok-4.7. Omit session_id to start a new session and read sessionId from the result. " +
+        "Model defaults to grok-4.7 and effort defaults to high (the CLI footer \"Grok 4.7 (high)\"). " +
+        "Omit session_id to start a new session and read sessionId from the result. " +
         "session_id resumes that session (--resume). continue=true continues the latest session in cwd (--continue) and cannot be combined with session_id. " +
         "new_session=true creates a session with --session-id (UUID; generated when session_id is omitted) instead of resuming.",
       inputSchema: {
         prompt: z.string().min(1).describe("Prompt passed to grok -p. Not interpreted by a shell."),
         ...common,
+        ...permissionFields,
         session_id: z
           .string()
           .optional()
@@ -155,6 +194,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           newSession: args.new_session === true,
           cwd: args.cwd,
           outputFormat: args.output_format,
+          permissionMode: args.permission_mode,
+          noPlan: args.no_plan === true,
           kind: "query",
         },
         state,
@@ -174,6 +215,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           .optional()
           .describe("Next user turn. Defaults to 'Continue.' so headless mode always receives -p."),
         ...common,
+        ...permissionFields,
       },
     },
     async (args) =>
@@ -185,6 +227,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           effort: args.effort,
           continueSession: true,
           cwd: args.cwd,
+          permissionMode: args.permission_mode,
+          noPlan: args.no_plan === true,
           kind: "query",
         },
         state,
@@ -205,6 +249,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           .optional()
           .describe("Next user turn. Defaults to 'Continue.'."),
         ...common,
+        ...permissionFields,
       },
     },
     async (args) =>
@@ -216,6 +261,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
           effort: args.effort,
           sessionId: args.session_id,
           cwd: args.cwd,
+          permissionMode: args.permission_mode,
+          noPlan: args.no_plan === true,
           kind: "query",
         },
         state,
@@ -228,7 +275,8 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       title: "List Grok models",
       description:
         "List models known to the local Grok CLI (`grok models`). " +
-        "When the CLI is not logged in it still returns a fallback list and this tool reports that as an error.",
+        "When the CLI is not logged in it still returns a fallback list and this tool reports that as an error. " +
+        "Login comes from the mounted ~/.grok directory. An empty XAI_API_KEY overrides that login.",
       inputSchema: {},
     },
     async () => {
@@ -238,10 +286,14 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       } catch (error) {
         return failure(error instanceof Error ? error.message : String(error));
       }
-      const unauth = looksUnauthenticated(call.stdout);
+      const annotated = annotateAuth(call);
+      const unauth = looksUnauthenticated(`${call.stdout}\n${call.stderr}`);
       const ok = call.ok && !unauth;
       return asText(
-        callPayload({ ...call, ok, text: call.stdout.trim() || call.text }, { unauthenticated: unauth }),
+        callPayload(
+          { ...annotated, ok, text: annotated.text || call.stdout.trim() },
+          { unauthenticated: unauth },
+        ),
         !ok,
       );
     },
@@ -287,9 +339,9 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
       title: "Review git diff",
       description:
         "Ask Grok for a structured review of the working tree diff. " +
-        "Always runs with --sandbox read-only and --permission-mode dontAsk, even if the ceiling is yolo. " +
+        "Always runs with --sandbox read-only and --permission-mode dontAsk, even if the ceiling is yolo or always-approve. " +
         "Requires bubblewrap (bwrap) inside the environment so the sandbox can be enforced. " +
-        "Model still defaults to grok-4.7.",
+        "Model still defaults to grok-4.7 and effort still defaults to high.",
       inputSchema: {
         focus: z.string().optional().describe("Extra review instructions appended to the prompt."),
         ...common,

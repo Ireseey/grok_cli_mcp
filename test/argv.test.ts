@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
 import { parseGrokOutput } from "../src/parse.js";
+import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
   return loadConfig({
@@ -129,6 +133,69 @@ test("models and sessions argv", () => {
     "--all",
   ]);
   assert.throws(() => buildSessionsArgs({ query: "x", all: true }), /only valid/);
+});
+
+test("always-approve and auto-review map onto CLI flags without changing the old ceilings", () => {
+  const yolo = loadConfig({ GROK_MCP_PERMISSION_CEILING: "always-approve" });
+  assert.equal(yolo.permissionCeiling, "yolo");
+  const built = buildHeadlessArgs({ prompt: "go" }, yolo);
+  assert.equal(built.permissionMode, "yolo");
+  assert.ok(built.args.includes("--always-approve"));
+
+  const auto = loadConfig({ GROK_MCP_PERMISSION_CEILING: "auto-review" });
+  assert.equal(auto.permissionCeiling, "auto-review");
+  const autoArgs = buildHeadlessArgs({ prompt: "go" }, auto).args;
+  assert.equal(autoArgs[autoArgs.indexOf("--permission-mode") + 1], "auto");
+  assert.equal(autoArgs.includes("--always-approve"), false);
+
+  const perCall = buildHeadlessArgs(
+    { prompt: "go", permissionMode: "auto-review", noPlan: true },
+    loadConfig({ GROK_MCP_PERMISSION_CEILING: "yolo" }),
+  );
+  assert.equal(perCall.permissionMode, "auto-review");
+  assert.equal(perCall.args[perCall.args.indexOf("--permission-mode") + 1], "auto");
+  assert.ok(perCall.args.includes("--no-plan"));
+  assert.equal(perCall.args.includes("--always-approve"), false);
+
+  assert.throws(
+    () =>
+      buildHeadlessArgs(
+        { prompt: "go", permissionMode: "always-approve" },
+        loadConfig({ GROK_MCP_PERMISSION_CEILING: "read-only" }),
+      ),
+    /exceeds/,
+  );
+  assert.throws(
+    () => buildHeadlessArgs({ prompt: "go", permissionMode: "plan" }, loadConfig({})),
+    /not a headless flag/,
+  );
+});
+
+test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "grok-mcp-env-"));
+  const mount = path.join(root, "mounted-grok");
+  mkdirSync(mount);
+  const sanitized = sanitizeChildEnv(
+    {
+      HOME: "/root",
+      XAI_API_KEY: "  ",
+      GROK_HOME: "/Users/you/.grok",
+    },
+    mount,
+  );
+  assert.equal("XAI_API_KEY" in sanitized, false);
+  assert.equal(sanitized.GROK_HOME, mount);
+
+  const kept = sanitizeChildEnv(
+    {
+      HOME: "/home/you",
+      XAI_API_KEY: "xai-real",
+      GROK_HOME: mount,
+    },
+    "/missing/mount",
+  );
+  assert.equal(kept.XAI_API_KEY, "xai-real");
+  assert.equal(kept.GROK_HOME, mount);
 });
 
 test("json output extracts text and sessionId; garbage falls back to plain text", () => {

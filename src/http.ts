@@ -1,8 +1,10 @@
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import express from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { AppConfig } from "./config.js";
+import { sanitizeChildEnv } from "./runner.js";
 import { createGrokMcpServer } from "./server.js";
 
 export async function startHttp(config: AppConfig): Promise<Server> {
@@ -18,6 +20,8 @@ export async function startHttp(config: AppConfig): Promise<Server> {
   app.use(express.json({ limit: "4mb" }));
 
   app.get("/healthz", (_req, res) => {
+    const child = sanitizeChildEnv(process.env);
+    const grokHome = (child.GROK_HOME ?? "").trim();
     res.status(200).json({
       ok: true,
       transport: "streamable-http",
@@ -25,6 +29,10 @@ export async function startHttp(config: AppConfig): Promise<Server> {
       model: config.defaultModel,
       effort: config.defaultEffort,
       ceiling: config.permissionCeiling,
+      timeoutMs: config.timeoutMs,
+      grokHome: grokHome || null,
+      authJson: grokHome ? existsSync(`${grokHome}/auth.json`) : false,
+      apiKey: Boolean(child.XAI_API_KEY?.trim()),
     });
   });
 

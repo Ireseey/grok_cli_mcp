@@ -6,9 +6,18 @@ import {
   type PermissionCeiling,
   isEffort,
   isModelId,
+  normalizePermissionMode,
 } from "./config.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Higher rank is more permissive. `default` and `auto-review` are the same rank. */
+const PERMISSION_RANK: Record<PermissionCeiling, number> = {
+  "read-only": 0,
+  "auto-review": 1,
+  default: 1,
+  yolo: 2,
+};
 
 export interface QueryRequest {
   prompt: string;
@@ -20,6 +29,10 @@ export interface QueryRequest {
   cwd?: string;
   outputFormat?: OutputFormat;
   kind?: "query" | "review";
+  /** Per-call mode. Omit to use the configured ceiling. */
+  permissionMode?: string;
+  /** Pass `--no-plan` when true. */
+  noPlan?: boolean;
 }
 
 export interface BuiltCommand {
@@ -27,6 +40,7 @@ export interface BuiltCommand {
   model: string;
   effort: Effort;
   cwd?: string;
+  permissionMode: PermissionCeiling;
 }
 
 export function resolveModel(requested: string | undefined, fallback: string): string {
@@ -63,8 +77,33 @@ export function assertCwd(value: string): string {
   return cwd;
 }
 
-export function permissionArgs(ceiling: PermissionCeiling, kind: "query" | "review"): string[] {
-  if (kind === "review" || ceiling === "read-only") {
+export function resolvePermissionMode(
+  ceiling: PermissionCeiling,
+  requested?: string,
+): PermissionCeiling {
+  const raw = requested?.trim() ?? "";
+  if (!raw) return ceiling;
+  if (raw.toLowerCase() === "plan") {
+    throw new Error(
+      "permission_mode plan is not a headless flag. The TUI status \"plan\" is a session mode, separate from permissions. Pass no_plan=true to send --no-plan, or omit permission_mode.",
+    );
+  }
+  const mode = normalizePermissionMode(raw);
+  if (!mode) {
+    throw new Error(
+      `invalid permission_mode ${JSON.stringify(requested)}; expected read-only, default, yolo, always-approve, or auto-review`,
+    );
+  }
+  if (PERMISSION_RANK[mode] > PERMISSION_RANK[ceiling]) {
+    throw new Error(
+      `permission_mode ${mode} exceeds GROK_MCP_PERMISSION_CEILING=${ceiling}`,
+    );
+  }
+  return mode;
+}
+
+export function permissionArgs(mode: PermissionCeiling, kind: "query" | "review"): string[] {
+  if (kind === "review" || mode === "read-only") {
     const args = [
       "--sandbox",
       "read-only",
@@ -89,7 +128,8 @@ export function permissionArgs(ceiling: PermissionCeiling, kind: "query" | "revi
     }
     return args;
   }
-  if (ceiling === "yolo") return ["--always-approve"];
+  if (mode === "yolo") return ["--always-approve"];
+  if (mode === "auto-review") return ["--permission-mode", "auto"];
   return [];
 }
 
@@ -108,6 +148,7 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
   const model = resolveModel(req.model, config.defaultModel);
   const effort = req.effort ?? config.defaultEffort;
   if (!isEffort(effort)) throw new Error(`invalid effort: ${String(effort)}`);
+  const permissionMode = resolvePermissionMode(config.permissionCeiling, req.permissionMode);
 
   const format = req.outputFormat ?? "json";
   const args = [
@@ -138,8 +179,9 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
     args.push("--resume", assertSessionId(req.sessionId));
   }
 
-  args.push(...permissionArgs(config.permissionCeiling, req.kind ?? "query"));
-  return { args, model, effort, cwd };
+  if (req.noPlan) args.push("--no-plan");
+  args.push(...permissionArgs(permissionMode, req.kind ?? "query"));
+  return { args, model, effort, cwd, permissionMode };
 }
 
 export function buildModelsArgs(): string[] {
