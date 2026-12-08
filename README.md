@@ -2,6 +2,12 @@
 
 把官方 [Grok CLI](https://x.ai/docs/build/overview)（Grok Build）包成一个 MCP server，用 Docker 跑。
 
+已发布镜像：
+
+```bash
+docker pull ghcr.io/ireseey/grok-cli-mcp:latest
+```
+
 未显式指定 `model` 的调用**一律**带上 `-m grok-4.7`。`effort` 映射到 `--effort`，会话映射到 `--continue` / `--resume` / `--session-id`。headless 调用形态：
 
 ```bash
@@ -9,6 +15,132 @@ grok --no-auto-update --no-alt-screen -p "<prompt>" -m grok-4.7 --effort high --
 ```
 
 stdout 优先按 JSON 解析（`text`、`sessionId`、`type:error`）。解析失败时回退为纯文本。
+
+## 先登录
+
+容器自己不保存账号。两种方式任选一种，不要同时给一个空的 `XAI_API_KEY`（空值会盖掉 `~/.grok` 里的登录态）。
+
+挂载本机已登录的 Grok CLI 目录：
+
+```bash
+# 宿主机先装一次 CLI 并登录，生成 ~/.grok
+curl -fsSL https://x.ai/cli/install.sh | bash
+grok
+mkdir -p ~/.grok
+```
+
+或只传 API key，不挂载登录目录：
+
+```bash
+export XAI_API_KEY=xai-你的key
+```
+
+## 直接跑
+
+stdio（给 Claude Desktop、Cursor、反重力当本地进程拉起）：
+
+```bash
+docker run --rm -i \
+  -e GROK_MCP_DEFAULT_MODEL=grok-4.7 \
+  -e GROK_MCP_DEFAULT_EFFORT=high \
+  -e GROK_MCP_PERMISSION_CEILING=read-only \
+  -v "$HOME/.grok:/root/.grok" \
+  -v "$PWD:/workspace" \
+  -w /workspace \
+  ghcr.io/ireseey/grok-cli-mcp:latest
+```
+
+要用 key 时再加 `-e XAI_API_KEY`。不要加 `-t`，MCP 的 stdio 不能是 TTY。
+
+HTTP（Streamable HTTP，反重力也可以用 `serverUrl` 连）：
+
+```bash
+docker run -d --name grok-mcp \
+  -p 127.0.0.1:8080:8080 \
+  -e GROK_MCP_TRANSPORT=http \
+  -e GROK_MCP_DEFAULT_MODEL=grok-4.7 \
+  -e GROK_MCP_DEFAULT_EFFORT=high \
+  -e GROK_MCP_PERMISSION_CEILING=read-only \
+  -v "$HOME/.grok:/root/.grok" \
+  -v "$PWD:/workspace" \
+  -w /workspace \
+  ghcr.io/ireseey/grok-cli-mcp:latest
+
+curl -s http://127.0.0.1:8080/healthz
+# MCP: http://127.0.0.1:8080/mcp
+```
+
+`cwd` 参数是**容器内**路径。仓库挂到 `/workspace` 后，传 `cwd: "/workspace"` 或它的子目录，不要传宿主机路径。
+
+本机用 compose 拉已发布镜像（不要用默认的 `local` 标签）：
+
+```bash
+GROK_MCP_IMAGE_OWNER=ireseey docker compose run --rm -i --no-build grok-mcp
+GROK_MCP_IMAGE_OWNER=ireseey docker compose --profile http up --no-build grok-mcp-http
+```
+
+## 在反重力（Google Antigravity）里调用
+
+反重力不在 MCP 商店里提供这个镜像，要自己写 `mcp_config.json`。App、IDE、CLI 读的是同一份结构。
+
+| 范围 | 文件 |
+| --- | --- |
+| 所有项目 | `~/.gemini/config/mcp_config.json` |
+| 仅当前工作区 | `<工作区>/.agents/mcp_config.json` |
+| Windows | `%USERPROFILE%\.gemini\config\mcp_config.json` |
+
+IDE：智能体侧边栏顶部 **…** → **MCP 服务器** → **管理 MCP 服务器** → **查看原始配置**。改完保存，重开一次反重力。MCP 列表里应出现 `grok`，以及 `grok_query`、`grok_continue`、`grok_resume`、`grok_models`、`grok_sessions`、`grok_review`。
+
+推荐 stdio。把两个路径换成自己的家目录和仓库；登录用 `~/.grok` 时删掉 `XAI_API_KEY` 那两处。`high` 经常超过反重力默认的 180 秒工具超时，所以这里设成 600。
+
+```json
+{
+  "mcpServers": {
+    "grok": {
+      "command": "docker",
+      "args": [
+        "run", "--rm", "-i",
+        "-e", "GROK_MCP_DEFAULT_MODEL=grok-4.7",
+        "-e", "GROK_MCP_DEFAULT_EFFORT=high",
+        "-e", "GROK_MCP_PERMISSION_CEILING=read-only",
+        "-e", "XAI_API_KEY",
+        "-v", "/home/you/.grok:/root/.grok",
+        "-v", "/home/you/src/repo:/workspace",
+        "-w", "/workspace",
+        "ghcr.io/ireseey/grok-cli-mcp:latest"
+      ],
+      "env": {
+        "XAI_API_KEY": "xai-你的key"
+      },
+      "timeoutSeconds": 600
+    }
+  }
+}
+```
+
+`-e XAI_API_KEY` 没有等号时，会把反重力注入给 `docker` 进程的同名环境变量再传进容器。key 不要写进会被提交的 `.agents/mcp_config.json`。
+
+如果已经用上面的 `docker run -d` 起了 HTTP，反重力改连地址，不要再配 `command`：
+
+```json
+{
+  "mcpServers": {
+    "grok": {
+      "serverUrl": "http://127.0.0.1:8080/mcp",
+      "timeoutSeconds": 600
+    }
+  }
+}
+```
+
+对话里直接点名工具即可，例如：
+
+- 「用 grok 的 `grok_query`，effort 用 high，审查这个仓库的认证流程。」
+- 「用 `grok_review` 看当前 git diff。」评审始终是只读沙箱。
+- 「用 `grok_resume`，session_id 用上一轮返回的 sessionId，继续改。」
+- 「用 `grok_models` 列出当前账号可用的模型。」
+
+未登录时 `grok_models` 不会把进程打崩，工具以错误返回 `You are not authenticated.`。
 
 ## 工具
 
@@ -68,7 +200,7 @@ npm test
 node dist/index.js
 ```
 
-Claude Desktop / Cursor 一类的 stdio MCP 配置：
+Claude Desktop / Cursor 的 stdio 配置：
 
 ```json
 {
@@ -86,74 +218,16 @@ Claude Desktop / Cursor 一类的 stdio MCP 配置：
 }
 ```
 
-HTTP（Streamable HTTP，GET `/mcp` 为 SSE）：
+HTTP：
 
 ```bash
 GROK_MCP_TRANSPORT=http node dist/index.js
 curl -s http://127.0.0.1:8080/healthz
 ```
 
-## Docker
+## 镜像里的 CLI
 
-镜像在构建时用官方脚本安装最新 Grok CLI，再把实体二进制拷到 `/usr/local/bin/grok`。这样把宿主机 `~/.grok` 挂到 `/root/.grok` 时，不会把 CLI 本身盖掉。认证、会话（`~/.grok/sessions`）和 `config.toml` 都来自这个挂载。
-
-```bash
-mkdir -p ~/.grok
-export GROK_MCP_IMAGE_OWNER=your-github-user   # 用本地 build 时可忽略
-docker compose build
-docker compose run --rm -i \
-  -e XAI_API_KEY \
-  grok-mcp
-```
-
-等价的 `docker run`（stdio MCP）：
-
-```bash
-docker run --rm -i \
-  -e GROK_MCP_DEFAULT_MODEL=grok-4.7 \
-  -e GROK_MCP_DEFAULT_EFFORT=high \
-  -e GROK_MCP_PERMISSION_CEILING=default \
-  -e XAI_API_KEY \
-  -v "$HOME/.grok:/root/.grok" \
-  -v "$PWD:/workspace" \
-  -w /workspace \
-  ghcr.io/<owner>/grok-cli-mcp:latest
-```
-
-MCP 客户端示例：
-
-```json
-{
-  "mcpServers": {
-    "grok": {
-      "command": "docker",
-      "args": [
-        "run", "--rm", "-i",
-        "-e", "GROK_MCP_DEFAULT_MODEL=grok-4.7",
-        "-e", "GROK_MCP_DEFAULT_EFFORT=high",
-        "-e", "GROK_MCP_PERMISSION_CEILING=read-only",
-        "-e", "XAI_API_KEY",
-        "-v", "/home/you/.grok:/root/.grok",
-        "-v", "/home/you/src/repo:/workspace",
-        "-w", "/workspace",
-        "ghcr.io/<owner>/grok-cli-mcp:latest"
-      ]
-    }
-  }
-}
-```
-
-`cwd` 参数是**容器内**路径。把仓库挂到 `/workspace` 后，传 `cwd: "/workspace"` 或子目录。不要传宿主机路径。
-
-HTTP profile：
-
-```bash
-docker compose --profile http up grok-mcp-http
-# Streamable HTTP: http://127.0.0.1:8080/mcp
-# 健康检查:       http://127.0.0.1:8080/healthz
-```
-
-未登录时 `grok_models` 不会把进程打崩。CLI 会在 stdout 写 `You are not authenticated.` 并给出内置 fallback 模型列表；MCP 工具以 `isError: true` 返回这段文本。查询类工具则会带回 CLI 的非零退出码和 stderr/JSON 错误。
+镜像在构建时用官方脚本安装 Grok CLI，再把实体二进制拷到 `/usr/local/bin/grok`。安装脚本会把 `/usr/local/bin/grok` 指到 `~/.grok/bin/grok`，构建时先拷到临时文件再覆盖，避免两者是同一文件。这样把宿主机 `~/.grok` 挂到 `/root/.grok` 时，不会把 CLI 本身盖掉。认证、会话（`~/.grok/sessions`）和 `config.toml` 都来自这个挂载。
 
 ## 测试
 
@@ -173,13 +247,15 @@ bash scripts/test.sh
 
 工作流：`.github/workflows/publish.yml`
 
+当前公开镜像是 [ghcr.io/ireseey/grok-cli-mcp](https://github.com/Ireseey/grok_cli_mcp/pkgs/container/grok-cli-mcp)，标签 `latest` 指向最新一次手动发布。
+
 - pull request、推送到 `main`/`master`：只跑测试，不推镜像
 - 打 `v*` tag，或手动 `workflow_dispatch`：测试成功后才构建并推送
-- 镜像：`ghcr.io/<owner>/grok-cli-mcp`
+- 镜像名固定为 `ghcr.io/ireseey/grok-cli-mcp`（owner 会转成小写）
 - tag 推送：`latest`、`1.2.3`、`1.2`、`sha-<commit>`
 - 手动触发：`latest` 和 `sha-<commit>`
 
-`<owner>` 会转成小写。仓库的 Actions 需要 `packages: write`（workflow 里已经声明）。第一次推送后，到 GitHub 包设置里把 package 设为 public，否则别人拉不到。
+仓库的 Actions 需要 `packages: write`（workflow 里已经声明）。
 
 ```bash
 git tag v0.1.0
