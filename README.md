@@ -12,6 +12,7 @@
 - [登录](#登录)
 - [这次登录和额度](#这次登录和额度)
 - [SuperGrok 兼容](#supergrok-兼容)
+- [OpenAI 兼容](#openai-兼容)
 - [未登录](#未登录)
 - [和 CLI 的对应关系](#和-cli-的对应关系)
 - [effort 是怎么传的](#effort-是怎么传的)
@@ -134,7 +135,47 @@ docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-lea
 
 `usage --json` 和 MCP 工具 `grok_usage` 看的是这只稳定版的订阅。不要对它跑 `grok update --channel unified`，那会把它换成新版。稳定版没有 `whoami`。`grok-4.7` 不一定在它的 `models` 里；看星号，需要的话再把 `GROK_MCP_DEFAULT_MODEL` 改成那个 id，或者单次调用传 `model`。
 
+登录如果打印：
+
+```text
+error sending request for url (https://auth.x.ai/oauth2/device/code): client error (Connect): operation timed out
+```
+
+这不是密钥错了，是容器连不上 `https://auth.x.ai`。统一版登录走的是另一台主机，所以那边能通、这边超时。稳定版会读 `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`。把宿主机已经在用的代理追加到现有 `docker run` 上，不要改挂载：
+
+```bash
+-e HTTPS_PROXY=http://172.17.0.1:端口
+-e HTTP_PROXY=http://172.17.0.1:端口
+```
+
+`172.17.0.1` 是默认 docker0 上网桥看宿主机的地址，以你机器上的为准。容器里的 `127.0.0.1` 不是宿主机。`docker exec` 不会带上宿主机 shell 里的代理，所以必须写进容器。Clash、Surge 的 fake-ip 会把名字解析成 `198.18.0.0/15`，这只 CLI 会自己解析并拒绝，设了 `HTTPS_PROXY` 也一样。把 `auth.x.ai` 改成真实 IP，或换一个不是 fake-ip 的代理。
+
 API key（`XAI_API_KEY`）按 API 价计费，既不是 cursor.com 的 included usage，也不是这份周池。已经挂了 `~/.grok` 就不要再传 key。
+
+## OpenAI 兼容
+
+只在 `GROK_MCP_TRANSPORT=http` 时挂上。没设 `BRIDGE_ADMIN_KEY` 时这三个路径返回 503，不对外开着。在现有 `docker run` 上追加这一行，值自己生成，不要写进仓库：
+
+```bash
+-e BRIDGE_ADMIN_KEY="$(openssl rand -hex 24)"
+```
+
+| 路径 | 作用 |
+| --- | --- |
+| `POST /v1/chat/completions` | OpenAI Chat Completions。`messages` 收成一轮 `grok -p` |
+| `POST /v1/responses` | OpenAI Responses。`input` 是字符串或消息数组 |
+| `GET /v1/models` | 只列出服务器默认模型 |
+
+请求头 `Authorization: Bearer <BRIDGE_ADMIN_KEY>`。`model` 以 `grok` 或 `composer` 开头才传给 `-m`，别的名字用 `GROK_MCP_DEFAULT_MODEL`。`reasoning_effort` 或 `effort` 会变成 `--effort`。`stream: true` 仍是等这一轮 CLI 结束后一次吐出全文，不是逐 token。权限跟 MCP 同一个上限，调用方不能把它抬高。
+
+```bash
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H "Authorization: Bearer $BRIDGE_ADMIN_KEY" \
+  -H "content-type: application/json" \
+  -d '{"model":"grok-4.7","messages":[{"role":"user","content":"ping"}]}'
+```
+
+空的 `BRIDGE_ADMIN_KEY` 会被丢掉，桥保持关闭。不要把这个值和 `XAI_API_KEY` 混用。
 
 ## 未登录
 
@@ -434,7 +475,8 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_HOST` | `0.0.0.0` | 仅 `http`。容器内绑定地址。要保持 `0.0.0.0`，Docker 的 `-p` 才能转进来。写成 `127.0.0.1` 时，宿主机映射连不上 |
 | `GROK_MCP_PORT` | `8080` | 仅 `http`。容器内端口，对应 `-p` 右边那个数 |
 | `PORT` | 不单独设 | 没写 `GROK_MCP_PORT` 时才用它当端口。有些平台会自己注入 `PORT` |
-| `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设 |
+| `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
+| `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。OpenAI 兼容接口的 Bearer 密钥。生成：`openssl rand -hex 24`。不设或空字符串则 `/v1/*` 关闭。不要当成 `XAI_API_KEY` |
 | `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 调用没写 `model` 时的 `-m`。不是只能填 4.7：`grok models` 里任何一个 id 都可以，例如 `grok-4.6`。2026-12-08 没有更新的旗舰，所以默认仍钉 `grok-4.7`，不跟着星号走。没有名为 `latest` 的 id。非法字符串会退回 `grok-4.7`，并在 stderr 警告 |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |

@@ -90,4 +90,14 @@ if [ "$GROK_MCP_BWRAP_NAMESPACES" = "0" ]; then
   echo "grok-cli-mcp: bwrap cannot create a namespace in this container. read-only keeps dontAsk and does not pass --sandbox. Existing docker run flags stay as they are." >&2
 fi
 
+if [ -n "${BRIDGE_ADMIN_KEY+x}" ]; then
+  bridge_key=$(printf '%s' "$BRIDGE_ADMIN_KEY" | tr -d '[:space:]')
+  if [ -z "$bridge_key" ]; then
+    unset BRIDGE_ADMIN_KEY
+    echo "grok-cli-mcp: ignored empty BRIDGE_ADMIN_KEY; OpenAI bridge stays off" >&2
+  else
+    echo "grok-cli-mcp: openai bridge on /v1/chat/completions /v1/responses /v1/models" >&2
+  fi
+fi
+
 exec node /opt/grok-cli-mcp/dist/index.js "$@"

@@ -57,7 +57,15 @@ await withDocker(
   ],
   async (client) => {
     const names = (await client.listTools()).tools.map((tool) => tool.name).sort();
-    const expected = ["grok_continue", "grok_models", "grok_query", "grok_resume", "grok_review", "grok_sessions"];
+    const expected = [
+      "grok_continue",
+      "grok_models",
+      "grok_query",
+      "grok_resume",
+      "grok_review",
+      "grok_sessions",
+      "grok_usage",
+    ];
     if (names.join() !== expected.join()) throw new Error(`tools mismatch: ${names.join(",")}`);
 
     const query = bodyOf(await client.callTool({ name: "grok_query", arguments: { prompt: "container" } }));
@@ -95,11 +103,18 @@ await withDocker(
     if (resumeArgv[resumeArgv.indexOf("--effort") + 1] !== "xhigh") throw new Error("resume effort missing");
 
     const models = bodyOf(await client.callTool({ name: "grok_models", arguments: {} }));
-    if (JSON.stringify(models.argv) !== JSON.stringify(["models"])) throw new Error("models argv mismatch");
+    if (JSON.stringify(models.argv) !== JSON.stringify(["--no-leader", "models"])) {
+      throw new Error(`models argv mismatch: ${JSON.stringify(models.argv)}`);
+    }
 
     const sessions = bodyOf(await client.callTool({ name: "grok_sessions", arguments: { limit: 2 } }));
-    if (JSON.stringify(sessions.argv) !== JSON.stringify(["sessions", "list", "--limit", "2"])) {
+    if (JSON.stringify(sessions.argv) !== JSON.stringify(["--no-leader", "sessions", "list", "--limit", "2"])) {
       throw new Error(`sessions argv mismatch: ${JSON.stringify(sessions.argv)}`);
+    }
+
+    const usage = bodyOf(await client.callTool({ name: "grok_usage", arguments: {} }));
+    if (JSON.stringify(usage.argv) !== JSON.stringify(["--no-leader", "usage", "--json"])) {
+      throw new Error(`usage argv mismatch: ${JSON.stringify(usage.argv)}`);
     }
   },
 );
