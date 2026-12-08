@@ -1,0 +1,200 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { loadConfig } from "../src/config.js";
+import { startHttp } from "../src/http.js";
+import { MOCK, toolJson, withStdioServer } from "./helpers.js";
+
+test("stdio server lists tools and forces grok-4.7 plus effort", async () => {
+  await withStdioServer({}, async (client) => {
+    const tools = await client.listTools();
+    const names = tools.tools.map((tool) => tool.name).sort();
+    assert.deepEqual(names, [
+      "grok_continue",
+      "grok_models",
+      "grok_query",
+      "grok_resume",
+      "grok_review",
+      "grok_sessions",
+    ]);
+
+    const result = await client.callTool({ name: "grok_query", arguments: { prompt: "ping" } });
+    const body = toolJson(result);
+    assert.equal(body.ok, true);
+    assert.equal(body.model, "grok-4.7");
+    assert.equal(body.effort, "high");
+    assert.equal(body.sessionId, "11111111-1111-4111-8111-111111111111");
+    const argv = body.argv as string[];
+    assert.equal(argv[argv.indexOf("-m") + 1], "grok-4.7");
+    assert.equal(argv[argv.indexOf("--effort") + 1], "high");
+    assert.equal(argv[argv.indexOf("-p") + 1], "ping");
+    const echo = JSON.parse(String(body.stdout)).echoArgv as string[];
+    assert.deepEqual(echo, argv);
+  });
+});
+
+test("query forwards model, effort, cwd, and resume", async () => {
+  await withStdioServer({ GROK_MCP_PERMISSION_CEILING: "yolo" }, async (client) => {
+    const result = await client.callTool({
+      name: "grok_query",
+      arguments: {
+        prompt: "keep going",
+        model: "grok-4.5",
+        effort: "xhigh",
+        session_id: "sess-title",
+        cwd: process.cwd(),
+      },
+    });
+    const body = toolJson(result);
+    const argv = body.argv as string[];
+    assert.equal(argv[argv.indexOf("-m") + 1], "grok-4.5");
+    assert.equal(argv[argv.indexOf("--effort") + 1], "xhigh");
+    assert.equal(argv[argv.indexOf("--resume") + 1], "sess-title");
+    assert.equal(argv[argv.indexOf("--cwd") + 1], process.cwd());
+    assert.ok(argv.includes("--always-approve"));
+    assert.equal(argv.includes("--sandbox"), false);
+  });
+});
+
+test("continue and resume tools pass the matching session flags", async () => {
+  await withStdioServer({ GROK_MCP_DEFAULT_EFFORT: "max" }, async (client) => {
+    const continued = toolJson(
+      await client.callTool({ name: "grok_continue", arguments: { prompt: "more" } }),
+    );
+    const continueArgv = continued.argv as string[];
+    assert.ok(continueArgv.includes("--continue"));
+    assert.equal(continueArgv.includes("--resume"), false);
+    assert.equal(continueArgv[continueArgv.indexOf("--effort") + 1], "max");
+    assert.equal(continueArgv[continueArgv.indexOf("-m") + 1], "grok-4.7");
+    assert.equal(continueArgv[continueArgv.indexOf("-p") + 1], "more");
+
+    const resumed = toolJson(
+      await client.callTool({
+        name: "grok_resume",
+        arguments: { session_id: "01a2530c-87bb-70c3-950f-9ec180ca1c51" },
+      }),
+    );
+    const resumeArgv = resumed.argv as string[];
+    assert.equal(resumeArgv[resumeArgv.indexOf("--resume") + 1], "01a2530c-87bb-70c3-950f-9ec180ca1c51");
+    assert.equal(resumeArgv[resumeArgv.indexOf("-p") + 1], "Continue.");
+    assert.equal(resumeArgv.includes("--continue"), false);
+  });
+});
+
+test("continue combined with session_id is rejected before spawn", async () => {
+  await withStdioServer({}, async (client) => {
+    const result = await client.callTool({
+      name: "grok_query",
+      arguments: { prompt: "nope", continue: true, session_id: "abc" },
+    });
+    assert.equal(result.isError, true);
+    const body = toolJson(result);
+    assert.match(String(body.text), /cannot be combined/);
+    assert.equal(body.argv, undefined);
+  });
+});
+
+test("read-only ceiling and review never pass always-approve", async () => {
+  await withStdioServer({ GROK_MCP_PERMISSION_CEILING: "read-only" }, async (client) => {
+    const query = toolJson(await client.callTool({ name: "grok_query", arguments: { prompt: "look" } }));
+    const argv = query.argv as string[];
+    assert.equal(argv[argv.indexOf("--sandbox") + 1], "read-only");
+    assert.equal(argv[argv.indexOf("--permission-mode") + 1], "dontAsk");
+    assert.equal(argv.includes("--always-approve"), false);
+  });
+
+  await withStdioServer({ GROK_MCP_PERMISSION_CEILING: "yolo" }, async (client) => {
+    const review = toolJson(
+      await client.callTool({ name: "grok_review", arguments: { focus: "auth bypass" } }),
+    );
+    const argv = review.argv as string[];
+    assert.equal(argv.includes("--always-approve"), false);
+    assert.equal(argv[argv.indexOf("--sandbox") + 1], "read-only");
+    assert.ok(argv.includes("Bash(git diff*)"));
+    assert.match(argv[argv.indexOf("-p") + 1] as string, /auth bypass/);
+    assert.equal(argv[argv.indexOf("-m") + 1], "grok-4.7");
+  });
+});
+
+test("plain output falls back when JSON parsing fails", async () => {
+  await withStdioServer({ GROK_MOCK_MODE: "plain" }, async (client) => {
+    const body = toolJson(await client.callTool({ name: "grok_query", arguments: { prompt: "plain please" } }));
+    assert.equal(body.ok, true);
+    assert.equal(body.parsed, false);
+    assert.match(String(body.text), /plain text fallback/);
+  });
+});
+
+test("cli error json is returned as a tool error", async () => {
+  await withStdioServer({ GROK_MOCK_MODE: "error-json" }, async (client) => {
+    const result = await client.callTool({ name: "grok_query", arguments: { prompt: "fail" } });
+    assert.equal(result.isError, true);
+    const body = toolJson(result);
+    assert.equal(body.ok, false);
+    assert.match(String(body.text), /rejected/);
+  });
+});
+
+test("models and sessions tools call the matching subcommands", async () => {
+  await withStdioServer({ GROK_MOCK_UNAUTH: "1" }, async (client) => {
+    const models = await client.callTool({ name: "grok_models", arguments: {} });
+    assert.equal(models.isError, true);
+    const modelBody = toolJson(models);
+    assert.equal(modelBody.unauthenticated, true);
+    assert.match(String(modelBody.text), /not authenticated/i);
+    assert.deepEqual(modelBody.argv, ["models"]);
+  });
+
+  await withStdioServer({}, async (client) => {
+    const sessions = toolJson(
+      await client.callTool({ name: "grok_sessions", arguments: { query: "refactor", limit: 3 } }),
+    );
+    assert.equal(sessions.ok, true);
+    assert.deepEqual(sessions.argv, ["sessions", "search", "refactor", "--limit", "3"]);
+  });
+});
+
+test("timeout kills a stuck grok process", async () => {
+  await withStdioServer({ GROK_MOCK_SLEEP_MS: "5000", GROK_MCP_TIMEOUT_MS: "300" }, async (client) => {
+    const result = await client.callTool({ name: "grok_query", arguments: { prompt: "slow" } });
+    assert.equal(result.isError, true);
+    const body = toolJson(result);
+    assert.equal(body.timedOut, true);
+  });
+});
+
+test("streamable HTTP endpoint serves grok_query", async () => {
+  process.env.GROK_BINARY = MOCK;
+  process.env.GROK_MCP_HTTP_JSON = "1";
+  delete process.env.GROK_MCP_DEFAULT_MODEL;
+  delete process.env.GROK_MCP_DEFAULT_EFFORT;
+  const config = loadConfig({
+    ...process.env,
+    GROK_BINARY: MOCK,
+    GROK_MCP_HTTP_JSON: "1",
+    GROK_MCP_HOST: "127.0.0.1",
+    GROK_MCP_PORT: "0",
+    GROK_MCP_DEFAULT_MODEL: "grok-4.7",
+    GROK_MCP_DEFAULT_EFFORT: "high",
+  });
+  const server = await startHttp({ ...config, port: 0, host: "127.0.0.1" });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const client = new Client({ name: "http-test", version: "0.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${address.port}/mcp`));
+  try {
+    await client.connect(transport);
+    const body = toolJson(await client.callTool({ name: "grok_query", arguments: { prompt: "via http" } }));
+    assert.equal(body.model, "grok-4.7");
+    assert.equal((body.argv as string[])[(body.argv as string[]).indexOf("-p") + 1], "via http");
+    const health = await fetch(`http://127.0.0.1:${address.port}/healthz`);
+    assert.equal(health.status, 200);
+    const healthBody = (await health.json()) as { model: string; sse: boolean };
+    assert.equal(healthBody.model, "grok-4.7");
+    assert.equal(healthBody.sse, false);
+  } finally {
+    await client.close();
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});

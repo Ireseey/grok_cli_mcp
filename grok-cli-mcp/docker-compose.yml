@@ -1,0 +1,58 @@
+# Stdio (default) is what MCP clients spawn.
+#   docker compose run --rm -i grok-mcp
+# HTTP/SSE is optional:
+#   docker compose --profile http up grok-mcp-http
+
+services:
+  grok-mcp:
+    image: ghcr.io/${GROK_MCP_IMAGE_OWNER:-local}/grok-cli-mcp:${GROK_MCP_TAG:-latest}
+    build: .
+    stdin_open: true
+    tty: false
+    working_dir: /workspace
+    environment:
+      GROK_MCP_TRANSPORT: stdio
+      GROK_MCP_DEFAULT_MODEL: ${GROK_MCP_DEFAULT_MODEL:-grok-4.7}
+      GROK_MCP_DEFAULT_EFFORT: ${GROK_MCP_DEFAULT_EFFORT:-high}
+      GROK_MCP_PERMISSION_CEILING: ${GROK_MCP_PERMISSION_CEILING:-default}
+      GROK_BINARY: ${GROK_BINARY:-/usr/local/bin/grok}
+      GROK_MCP_CWD: ${GROK_MCP_CWD:-/workspace}
+      # Set XAI_API_KEY in the shell, then uncomment. An empty value overrides ~/.grok login.
+      # XAI_API_KEY: ${XAI_API_KEY}
+    volumes:
+      - ${GROK_HOME:-${HOME}/.grok}:/root/.grok
+      - ${GROK_WORKDIR:-.}:/workspace
+
+  grok-mcp-http:
+    profiles: ["http"]
+    image: ghcr.io/${GROK_MCP_IMAGE_OWNER:-local}/grok-cli-mcp:${GROK_MCP_TAG:-latest}
+    build: .
+    working_dir: /workspace
+    environment:
+      GROK_MCP_TRANSPORT: http
+      GROK_MCP_HOST: 0.0.0.0
+      GROK_MCP_PORT: 8080
+      GROK_MCP_DEFAULT_MODEL: ${GROK_MCP_DEFAULT_MODEL:-grok-4.7}
+      GROK_MCP_DEFAULT_EFFORT: ${GROK_MCP_DEFAULT_EFFORT:-high}
+      GROK_MCP_PERMISSION_CEILING: ${GROK_MCP_PERMISSION_CEILING:-default}
+      GROK_BINARY: ${GROK_BINARY:-/usr/local/bin/grok}
+      GROK_MCP_CWD: ${GROK_MCP_CWD:-/workspace}
+      # Set XAI_API_KEY in the shell, then uncomment. An empty value overrides ~/.grok login.
+      # XAI_API_KEY: ${XAI_API_KEY}
+    ports:
+      - "${GROK_MCP_HTTP_PORT:-8080}:8080"
+    volumes:
+      - ${GROK_HOME:-${HOME}/.grok}:/root/.grok
+      - ${GROK_WORKDIR:-.}:/workspace
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s

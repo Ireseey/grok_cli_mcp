@@ -1,0 +1,71 @@
+import { randomUUID } from "node:crypto";
+import { createServer, type Server } from "node:http";
+import express from "express";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import type { AppConfig } from "./config.js";
+import { createGrokMcpServer } from "./server.js";
+
+export async function startHttp(config: AppConfig): Promise<Server> {
+  const jsonResponse = process.env.GROK_MCP_HTTP_JSON === "1";
+  const mcp = createGrokMcpServer(config);
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: () => randomUUID(),
+    enableJsonResponse: jsonResponse,
+  });
+  await mcp.connect(transport);
+
+  const app = express();
+  app.use(express.json({ limit: "4mb" }));
+
+  app.get("/healthz", (_req, res) => {
+    res.status(200).json({
+      ok: true,
+      transport: "streamable-http",
+      sse: !jsonResponse,
+      model: config.defaultModel,
+      effort: config.defaultEffort,
+      ceiling: config.permissionCeiling,
+    });
+  });
+
+  const handle = async (
+    req: express.Request,
+    res: express.Response,
+  ): Promise<void> => {
+    try {
+      await transport.handleRequest(req, res, req.body);
+    } catch (error) {
+      if (!res.headersSent) {
+        res.status(500).json({
+          jsonrpc: "2.0",
+          error: { code: -32603, message: error instanceof Error ? error.message : String(error) },
+          id: null,
+        });
+      }
+    }
+  };
+
+  app.post("/mcp", (req, res) => {
+    void handle(req, res);
+  });
+  app.get("/mcp", (req, res) => {
+    void handle(req, res);
+  });
+  app.delete("/mcp", (req, res) => {
+    void handle(req, res);
+  });
+
+  const server = createServer(app);
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(config.port, config.host, () => resolve());
+  });
+
+  const address = server.address();
+  const shown =
+    address && typeof address === "object" ? `${config.host}:${address.port}` : `${config.host}:${config.port}`;
+  console.error(
+    `grok-cli-mcp http ready http://${shown}/mcp health=http://${shown}/healthz model=${config.defaultModel} effort=${config.defaultEffort} sse=${!jsonResponse}`,
+  );
+  return server;
+}
