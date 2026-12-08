@@ -236,9 +236,9 @@ export function explainEffortIgnored(stderr: string): string | undefined {
   if (!/has no effort levels/i.test(stderr)) return undefined;
   return (
     "MCP 已经把 --effort 传给 CLI。CLI 查的是这次登录的模型目录，目录里该模型没有可选 effort，于是打印 has no effort levels 并忽略 --effort / --reasoning-effort，请求仍会完成。" +
-    "这只容器是终端 Grok CLI（Grok Build TUI），不是桌面编辑器。SuperGrok 的周额度池和 Chat、Imagine、Voice、终端 Build 共用。" +
-    "目录不给档，常见是这次登录不是那份 SuperGrok，而是 Plus 或旧的 Start：它们把 Grok 4.7 固定在 medium，不能改档，也不能开 Fast。旧的 Cursor 月套餐也是另一笔账。" +
-    "在 grok.com 的 Settings → Usage 看 Build 是否和 Chat、图像和视频、Voice 一起动。不动就用 SuperGrok 账号重新 grok login，不要改挂载。" +
+    "这只容器是终端 Grok CLI。选 Sign in with Grok 也只是认证，用量仍记在 cursor.com 的 included usage，不记在 grok.com 的 SuperGrok。" +
+    "cursor.com 免费档没有可选档，Plus 和旧的 Start 则把 Grok 4.7 固定在 medium。这和 SuperGrok 的周池不是同一笔账，登录菜单改不了。" +
+    "要合成一个池，只能到 cursor.com/unify 或 accounts.x.ai/unify 看完方案并结账。不要改挂载，也不要为了换额度再选一次 Sign in with Grok。" +
     "none 不能关掉 4.7 的推理。max 不在 4.7 的目录里。2026-12 没有比 grok-4.7 更新的官方旗舰 id。"
   );
 }

@@ -166,7 +166,7 @@ export function createGrokMcpServer(config: AppConfig): McpServer {
     effort: z
       .enum(EFFORTS)
       .optional()
-      .describe("CLI --effort (alias --reasoning-effort): none, minimal, low, medium, high, xhigh, max. Default high. This server runs the terminal Grok CLI, which shares SuperGrok's weekly pool with Chat, Imagine, and Voice. The CLI ignores --effort when this login's catalog has no levels (Plus, legacy Start, or a separate Cursor monthly plan)."),
+      .describe("CLI --effort (alias --reasoning-effort): none, minimal, low, medium, high, xhigh, max. Default high. Sign in with Grok still bills cursor.com included usage, not the grok.com SuperGrok weekly pool, until cursor.com/unify checkout. The CLI ignores --effort when that catalog has no levels."),
     cwd: z
       .string()
       .optional()
