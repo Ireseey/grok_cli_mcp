@@ -4,12 +4,36 @@ export const HARD_DEFAULT_EFFORT = "high" as const;
 export const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 
-/** Permission ceiling. Names follow the Grok Build CLI (`grok --permission-mode` / TUI status). */
-export const CEILINGS = ["read-only", "default", "yolo", "auto-review", "plan"] as const;
-export type PermissionCeiling = (typeof CEILINGS)[number];
+/**
+ * Names match `grok --permission-mode` plus the two flags that are not modes:
+ * `always-approve` (`--always-approve`) and `read-only` (`--sandbox read-only` with `dontAsk`).
+ * Aliases accepted on input: yolo, auto-review, accept-edits, dont-ask, bypass.
+ */
+export const PERMISSION_MODES = [
+  "read-only",
+  "dontAsk",
+  "plan",
+  "acceptEdits",
+  "auto",
+  "default",
+  "bypassPermissions",
+  "always-approve",
+] as const;
+export type PermissionMode = (typeof PERMISSION_MODES)[number];
+
+/** `grok --sandbox` profiles, plus enabled/disabled from the CLI help. */
+export const SANDBOXES = ["strict", "read-only", "workspace", "enabled", "disabled"] as const;
+export type SandboxProfile = (typeof SANDBOXES)[number];
+
+export type PermissionCeiling = PermissionMode;
 
 export type TransportMode = "stdio" | "http";
-export type OutputFormat = "json" | "streaming-json" | "plain";
+export type OutputFormat =
+  | "json"
+  | "streaming-json"
+  | "streaming-messages-json"
+  | "stream-json"
+  | "plain";
 
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:@/+-]{0,127}$/;
 
@@ -32,29 +56,35 @@ export function isEffort(value: string): value is Effort {
 }
 
 export function isCeiling(value: string): value is PermissionCeiling {
-  return (CEILINGS as readonly string[]).includes(value);
+  return (PERMISSION_MODES as readonly string[]).includes(value);
 }
 
-/**
- * Map CLI UI names onto the ceiling stored by this server.
- * `always-approve` is the TUI label for yolo (`--always-approve`).
- * `auto` / `auto-review` is the TUI label while auto permission mode is on.
- */
-export function normalizePermissionMode(value: string): PermissionCeiling | undefined {
-  const raw = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
-  if (!raw) return undefined;
-  if (raw === "read-only" || raw === "readonly") return "read-only";
-  if (raw === "default") return "default";
-  if (
-    raw === "yolo" ||
-    raw === "always-approve" ||
-    raw === "bypasspermissions" ||
-    raw === "bypass-permissions"
-  ) {
-    return "yolo";
-  }
-  if (raw === "auto" || raw === "auto-review") return "auto-review";
-  if (raw === "plan") return "plan";
+export function isSandbox(value: string): value is SandboxProfile {
+  return (SANDBOXES as readonly string[]).includes(value);
+}
+
+/** Map aliases onto the CLI's own names. */
+export function normalizePermissionMode(value: string): PermissionMode | undefined {
+  const compact = value.trim().replace(/[\s_-]+/g, "").toLowerCase();
+  if (!compact) return undefined;
+  if (compact === "readonly") return "read-only";
+  if (compact === "default") return "default";
+  if (compact === "acceptedits") return "acceptEdits";
+  if (compact === "auto" || compact === "autoreview") return "auto";
+  if (compact === "dontask") return "dontAsk";
+  if (compact === "bypass" || compact === "bypasspermissions") return "bypassPermissions";
+  if (compact === "plan") return "plan";
+  if (compact === "yolo" || compact === "alwaysapprove") return "always-approve";
+  return undefined;
+}
+
+export function normalizeSandbox(value: string): SandboxProfile | undefined {
+  const compact = value.trim().replace(/[\s_]+/g, "-").toLowerCase();
+  if (compact === "off" || compact === "disabled") return "disabled";
+  if (compact === "on" || compact === "enabled") return "enabled";
+  if (compact === "workspace" || compact === "workspace-write") return "workspace";
+  if (compact === "read-only" || compact === "readonly") return "read-only";
+  if (compact === "strict") return "strict";
   return undefined;
 }
 
@@ -101,7 +131,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     if (normalized) permissionCeiling = normalized;
     else {
       warnings.push(
-        `GROK_MCP_PERMISSION_CEILING=${JSON.stringify(ceilingRaw)} is not one of ${CEILINGS.join(", ")} (aliases: always-approve, auto); using default`,
+        `GROK_MCP_PERMISSION_CEILING=${JSON.stringify(ceilingRaw)} is not one of ${PERMISSION_MODES.join(", ")}; using default`,
       );
     }
   }

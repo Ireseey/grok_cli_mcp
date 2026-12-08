@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { buildHeadlessArgs, buildModelsArgs, buildSessionsArgs, permissionArgs } from "../src/argv.js";
 import { HARD_DEFAULT_MODEL, loadConfig } from "../src/config.js";
-import { parseGrokOutput } from "../src/parse.js";
+import { explainAuthFailure, parseGrokOutput } from "../src/parse.js";
 import { sanitizeChildEnv } from "../src/runner.js";
 
 function config(overrides: Record<string, string> = {}) {
@@ -98,7 +98,7 @@ test("cwd and effort max are forwarded as separate argv entries", () => {
 
 test("permission ceiling maps to grok flags and review stays read-only", () => {
   assert.deepEqual(permissionArgs("default", "query"), []);
-  assert.deepEqual(permissionArgs("yolo", "query"), ["--always-approve"]);
+  assert.deepEqual(permissionArgs("always-approve", "query"), ["--always-approve"]);
   const readOnly = permissionArgs("read-only", "query");
   assert.ok(readOnly.includes("--sandbox"));
   assert.ok(readOnly.includes("read-only"));
@@ -137,13 +137,13 @@ test("models and sessions argv", () => {
 
 test("always-approve and auto-review map onto CLI flags without changing the old ceilings", () => {
   const yolo = loadConfig({ GROK_MCP_PERMISSION_CEILING: "always-approve" });
-  assert.equal(yolo.permissionCeiling, "yolo");
+  assert.equal(yolo.permissionCeiling, "always-approve");
   const built = buildHeadlessArgs({ prompt: "go" }, yolo);
-  assert.equal(built.permissionMode, "yolo");
+  assert.equal(built.permissionMode, "always-approve");
   assert.ok(built.args.includes("--always-approve"));
 
   const auto = loadConfig({ GROK_MCP_PERMISSION_CEILING: "auto-review" });
-  assert.equal(auto.permissionCeiling, "auto-review");
+  assert.equal(auto.permissionCeiling, "auto");
   const autoArgs = buildHeadlessArgs({ prompt: "go" }, auto).args;
   assert.equal(autoArgs[autoArgs.indexOf("--permission-mode") + 1], "auto");
   assert.equal(autoArgs.includes("--always-approve"), false);
@@ -152,7 +152,7 @@ test("always-approve and auto-review map onto CLI flags without changing the old
     { prompt: "go", permissionMode: "auto-review", noPlan: true },
     loadConfig({ GROK_MCP_PERMISSION_CEILING: "yolo" }),
   );
-  assert.equal(perCall.permissionMode, "auto-review");
+  assert.equal(perCall.permissionMode, "auto");
   assert.equal(perCall.args[perCall.args.indexOf("--permission-mode") + 1], "auto");
   assert.ok(perCall.args.includes("--no-plan"));
   assert.equal(perCall.args.includes("--always-approve"), false);
@@ -168,10 +168,29 @@ test("always-approve and auto-review map onto CLI flags without changing the old
   const planned = buildHeadlessArgs({ prompt: "go", permissionMode: "plan" }, loadConfig({}));
   assert.equal(planned.permissionMode, "plan");
   assert.equal(planned.args[planned.args.indexOf("--permission-mode") + 1], "plan");
+  const edits = buildHeadlessArgs(
+    { prompt: "go", permissionMode: "acceptEdits", sandbox: "workspace" },
+    loadConfig({}),
+  );
+  assert.equal(edits.permissionMode, "acceptEdits");
+  assert.equal(edits.args[edits.args.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(edits.args[edits.args.indexOf("--sandbox") + 1], "workspace");
   assert.throws(
     () => buildHeadlessArgs({ prompt: "go", permissionMode: "plan", noPlan: true }, loadConfig({})),
     /cannot be combined/,
   );
+});
+
+test("unreadable legacy auth.json is not reported as a missing mount", () => {
+  const hint = explainAuthFailure(
+    "WARN auth: can't read the login store error=invalid type: string, expected struct StoredLogin",
+    true,
+    "/root/.grok/auth.json",
+  );
+  assert.match(hint, /grok login/);
+  assert.doesNotMatch(hint, /No \/root\/\.grok\/auth\.json/);
+  const missing = explainAuthFailure("You are not authenticated.", false, "/root/.grok/auth.json");
+  assert.match(missing, /Mount/);
 });
 
 test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () => {
@@ -186,6 +205,7 @@ test("blank XAI_API_KEY is removed and a missing GROK_HOME uses the mount", () =
     },
     mount,
   );
+  assert.equal(sanitized.GROK_LEADER_SOCKET, "/tmp/grok-mcp-leader.sock");
   assert.equal("XAI_API_KEY" in sanitized, false);
   assert.equal(sanitized.GROK_HOME, mount);
 

@@ -62,7 +62,7 @@ test -f "$HOME/.grok/auth.json" && echo "login ok"
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
 | 宿主机 `grok` 已登录，容器里没有 | 没挂 `~/.grok`，或挂错路径 | 使用下面的启动命令，确认有 `-v "$HOME/.grok:/root/.grok"` |
-| 挂了目录仍然未登录 | 同时传了空的 `XAI_API_KEY` | 删掉 `-e XAI_API_KEY` 和配置里的 `env.XAI_API_KEY` |
+| 挂了目录仍然是 `You are not authenticated`，且 CLI 日志里有 `expected struct StoredLogin` / `can't read the login store` | `auth.json` 还是旧 CLI 的格式。统一 CLI（镜像现在装的这个）不认 | 宿主机执行 `grok login`（`https://x.ai/cli/unified/install.sh`），让它重写 `~/.grok/auth.json`，然后重启容器。`docker run` 不用改 |
 | `auth.json` 不存在 | 宿主机其实没写成文件（只开过 TUI、或登录在另一个用户下） | 在**同一用户**下执行 `grok login`，再 `ls -la "$HOME/.grok/auth.json"` |
 | Docker 新建了一个空目录 | 宿主机路径当时不存在，Docker 会造一个空的挂载点 | 先 `mkdir -p "$HOME/.grok"` 并完成登录，删掉空容器后重跑 |
 | 启动日志里 `GROK_HOME` 是宿主机路径 | 把 `/Users/you/.grok` 之类传进了容器，容器里没有这个路径 | 容器内必须是 `GROK_HOME=/root/.grok`。不要把宿主机的 `GROK_HOME` 原样 `-e` 进去 |
@@ -169,15 +169,24 @@ TUI 用 `Shift+Tab` 轮换会话模式。状态栏上的 **auto-review**、**alw
 
 ### 权限与状态栏模式
 
-这些名字都能在当前 Grok Build 里对上，但不全是同一个旗标。依据是 `grok 2.0.15` 的 `--help`：`--permission-mode` 的取值是 `default`、`acceptEdits`、`auto`、`dontAsk`、`bypassPermissions`、`plan`。另有 `--always-approve`、`--no-plan`、`--sandbox`、`--effort`。
+这些名字和当前 Grok Build（`grok 2.0`，`--help`）一致。调用任一工具时，参数说明和返回里的 `hint` 都会再列一遍。
 
-| CLI 状态 | 在 CLI 里是什么 | `GROK_MCP_PERMISSION_CEILING` | 工具参数 `permission_mode` | 实际 argv |
-| --- | --- | --- | --- | --- |
-| （沿用配置） | 不额外加旗标，读 `~/.grok/config.toml` | `default`（默认） | `default` | 无 |
-| `auto-review` | 状态栏文案；旗标值是 `auto`，斜杠命令 `/auto-review` | `auto-review` 或 `auto` | `auto-review` 或 `auto` | `--permission-mode auto` |
-| `always-approve` | `--always-approve`（本服务里的名字 `yolo` 是它的别名，不是 TUI 上的另一个模式） | `yolo` 或 `always-approve` | `yolo` 或 `always-approve` | `--always-approve` |
-| 只读 | `--sandbox read-only` 加上 headless 的 `dontAsk` | `read-only` | `read-only` | `--sandbox read-only --permission-mode dontAsk`，并允许 `Read` / `Grep` / `Glob` |
-| `plan` | `--permission-mode plan`。关掉用 `--no-plan`，不是反过来的开关 | `plan` | `plan` | `--permission-mode plan`。`no_plan: true` 追加 `--no-plan`，不能和 `plan` 一起用 |
+| 传入的值 | CLI 旗标 |
+| --- | --- |
+| `permission_mode: default` | 不追加（沿用 `~/.grok/config.toml`） |
+| `acceptEdits` | `--permission-mode acceptEdits` |
+| `auto`（别名 `auto-review`） | `--permission-mode auto` |
+| `dontAsk` | `--permission-mode dontAsk` |
+| `bypassPermissions` | `--permission-mode bypassPermissions` |
+| `plan` | `--permission-mode plan` |
+| `always-approve`（别名 `yolo`）或 `always_approve: true` | `--always-approve` |
+| `read-only` | `--sandbox read-only --permission-mode dontAsk` |
+| `sandbox`: `strict` / `read-only` / `workspace` / `enabled` / `disabled` | `--sandbox <profile>` |
+| `no_plan: true` | `--no-plan`（不能和 `plan` 一起用） |
+| `effort` | `--effort`：`none` `minimal` `low` `medium` `high` `xhigh` `max` |
+| `output_format` | `plain` `json` `streaming-json` `streaming-messages-json` `stream-json` |
+
+单次调用可以更严，不能更松。上限是 `read-only` 时再传 `always-approve` 或 `bypassPermissions` 会直接报错，报错里带上面这张表。`grok_review` 无视上限，始终是 `--sandbox read-only --permission-mode dontAsk`。
 
 单次调用可以更严，不能更松。上限是 `read-only` 时再传 `always-approve` 会直接报错，不会偷偷放开。`grok_review` 无视上限，始终是只读沙箱。
 

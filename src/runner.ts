@@ -29,6 +29,11 @@ export function sanitizeChildEnv(
 ): NodeJS.ProcessEnv {
   const next: NodeJS.ProcessEnv = { ...env };
 
+  if (!(next.GROK_LEADER_SOCKET ?? "").trim()) {
+    // Do not attach to the host's ~/.grok/leader.sock that comes in on the mount.
+    next.GROK_LEADER_SOCKET = "/tmp/grok-mcp-leader.sock";
+  }
+
   if (typeof next.XAI_API_KEY === "string" && next.XAI_API_KEY.trim() === "") {
     delete next.XAI_API_KEY;
     warnOnce("ignored empty XAI_API_KEY so it does not override ~/.grok login");

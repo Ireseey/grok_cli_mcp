@@ -173,7 +173,7 @@ test("permission_mode alias stays inside the ceiling", async () => {
       }),
     );
     const argv = body.argv as string[];
-    assert.equal(body.permissionMode, "auto-review");
+    assert.equal(body.permissionMode, "auto");
     assert.equal(argv[argv.indexOf("--permission-mode") + 1], "auto");
     assert.ok(argv.includes("--no-plan"));
     assert.equal(argv.includes("--always-approve"), false);

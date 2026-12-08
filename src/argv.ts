@@ -3,22 +3,40 @@ import {
   type AppConfig,
   type Effort,
   type OutputFormat,
-  type PermissionCeiling,
+  type PermissionMode,
+  type SandboxProfile,
   isEffort,
   isModelId,
   normalizePermissionMode,
+  normalizeSandbox,
 } from "./config.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Higher rank is more permissive. `default` and `auto-review` are the same rank. */
-const PERMISSION_RANK: Record<PermissionCeiling, number> = {
+/** Higher rank is more permissive. */
+const PERMISSION_RANK: Record<PermissionMode, number> = {
   "read-only": 0,
   plan: 1,
-  "auto-review": 1,
-  default: 1,
-  yolo: 2,
+  dontAsk: 2,
+  acceptEdits: 3,
+  auto: 3,
+  default: 4,
+  bypassPermissions: 5,
+  "always-approve": 6,
 };
+
+const SANDBOX_LOOSENESS: Record<SandboxProfile, number> = {
+  strict: 0,
+  "read-only": 1,
+  workspace: 2,
+  enabled: 3,
+  disabled: 3,
+};
+
+const PERMISSION_HINT =
+  "permission_mode: default | acceptEdits | auto | dontAsk | bypassPermissions | plan | always-approve (--always-approve) | read-only (--sandbox read-only --permission-mode dontAsk). " +
+  "sandbox: strict | read-only | workspace | enabled | disabled. " +
+  "Aliases still accepted: yolo, auto-review, accept-edits, dont-ask, bypass.";
 
 export interface QueryRequest {
   prompt: string;
@@ -32,6 +50,10 @@ export interface QueryRequest {
   kind?: "query" | "review";
   /** Per-call mode. Omit to use the configured ceiling. */
   permissionMode?: string;
+  /** `--sandbox`. Omitted unless set or the mode is read-only. */
+  sandbox?: string;
+  /** `--always-approve`. Also implied by permission_mode always-approve / yolo. */
+  alwaysApprove?: boolean;
   /** Pass `--no-plan` when true. */
   noPlan?: boolean;
 }
@@ -41,7 +63,9 @@ export interface BuiltCommand {
   model: string;
   effort: Effort;
   cwd?: string;
-  permissionMode: PermissionCeiling;
+  permissionMode: PermissionMode;
+  sandbox?: SandboxProfile;
+  alwaysApprove: boolean;
 }
 
 export function resolveModel(requested: string | undefined, fallback: string): string {
@@ -79,26 +103,53 @@ export function assertCwd(value: string): string {
 }
 
 export function resolvePermissionMode(
-  ceiling: PermissionCeiling,
+  ceiling: PermissionMode,
   requested?: string,
-): PermissionCeiling {
+): PermissionMode {
   const raw = requested?.trim() ?? "";
   if (!raw) return ceiling;
   const mode = normalizePermissionMode(raw);
   if (!mode) {
-    throw new Error(
-      `invalid permission_mode ${JSON.stringify(requested)}; expected read-only, default, yolo, always-approve, auto-review, or plan`,
-    );
+    throw new Error(`invalid permission_mode ${JSON.stringify(requested)}. ${PERMISSION_HINT}`);
   }
   if (PERMISSION_RANK[mode] > PERMISSION_RANK[ceiling]) {
     throw new Error(
-      `permission_mode ${mode} exceeds GROK_MCP_PERMISSION_CEILING=${ceiling}`,
+      `permission_mode ${mode} exceeds GROK_MCP_PERMISSION_CEILING=${ceiling}. ${PERMISSION_HINT}`,
     );
   }
   return mode;
 }
 
-export function permissionArgs(mode: PermissionCeiling, kind: "query" | "review"): string[] {
+function resolveSandbox(ceiling: PermissionMode, mode: PermissionMode, requested?: string): SandboxProfile | undefined {
+  const raw = requested?.trim() ?? "";
+  const sandbox = raw ? normalizeSandbox(raw) : undefined;
+  if (raw && !sandbox) {
+    throw new Error(`invalid sandbox ${JSON.stringify(requested)}. ${PERMISSION_HINT}`);
+  }
+  if (mode === "read-only") {
+    if (sandbox && SANDBOX_LOOSENESS[sandbox] > SANDBOX_LOOSENESS["read-only"]) {
+      throw new Error(
+        `sandbox ${sandbox} exceeds read-only. ${PERMISSION_HINT}`,
+      );
+    }
+    return "read-only";
+  }
+  if (!sandbox) return undefined;
+  const cap: SandboxProfile = PERMISSION_RANK[ceiling] >= PERMISSION_RANK.default ? "disabled" : "read-only";
+  if (SANDBOX_LOOSENESS[sandbox] > SANDBOX_LOOSENESS[cap]) {
+    throw new Error(
+      `sandbox ${sandbox} exceeds GROK_MCP_PERMISSION_CEILING=${ceiling} (max sandbox ${cap}). ${PERMISSION_HINT}`,
+    );
+  }
+  return sandbox;
+}
+
+export function permissionArgs(
+  mode: PermissionMode,
+  kind: "query" | "review",
+  sandbox?: SandboxProfile,
+  alwaysApprove = false,
+): string[] {
   if (kind === "review" || mode === "read-only") {
     const args = [
       "--sandbox",
@@ -124,10 +175,20 @@ export function permissionArgs(mode: PermissionCeiling, kind: "query" | "review"
     }
     return args;
   }
-  if (mode === "yolo") return ["--always-approve"];
-  if (mode === "auto-review") return ["--permission-mode", "auto"];
-  if (mode === "plan") return ["--permission-mode", "plan"];
-  return [];
+
+  const args: string[] = [];
+  if (sandbox) args.push("--sandbox", sandbox);
+  if (alwaysApprove || mode === "always-approve") args.push("--always-approve");
+  if (
+    mode === "acceptEdits" ||
+    mode === "auto" ||
+    mode === "dontAsk" ||
+    mode === "bypassPermissions" ||
+    mode === "plan"
+  ) {
+    args.push("--permission-mode", mode);
+  }
+  return args;
 }
 
 /**
@@ -146,8 +207,15 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
   const effort = req.effort ?? config.defaultEffort;
   if (!isEffort(effort)) throw new Error(`invalid effort: ${String(effort)}`);
   const permissionMode = resolvePermissionMode(config.permissionCeiling, req.permissionMode);
+  const wantsApprove = req.alwaysApprove === true || permissionMode === "always-approve";
+  if (wantsApprove && PERMISSION_RANK["always-approve"] > PERMISSION_RANK[config.permissionCeiling]) {
+    throw new Error(
+      `always_approve exceeds GROK_MCP_PERMISSION_CEILING=${config.permissionCeiling}. ${PERMISSION_HINT}`,
+    );
+  }
+  const sandbox = resolveSandbox(config.permissionCeiling, permissionMode, req.sandbox);
   if (req.noPlan && permissionMode === "plan" && (req.kind ?? "query") !== "review") {
-    throw new Error("no_plan cannot be combined with permission_mode plan");
+    throw new Error("no_plan cannot be combined with permission_mode plan (--no-plan vs --permission-mode plan)");
   }
 
   const format = req.outputFormat ?? "json";
@@ -179,9 +247,10 @@ export function buildHeadlessArgs(req: QueryRequest, config: AppConfig): BuiltCo
     args.push("--resume", assertSessionId(req.sessionId));
   }
 
+  const alwaysApprove = wantsApprove && (req.kind ?? "query") !== "review" && permissionMode !== "read-only";
   if (req.noPlan) args.push("--no-plan");
-  args.push(...permissionArgs(permissionMode, req.kind ?? "query"));
-  return { args, model, effort, cwd, permissionMode };
+  args.push(...permissionArgs(permissionMode, req.kind ?? "query", sandbox, alwaysApprove));
+  return { args, model, effort, cwd, permissionMode, sandbox, alwaysApprove };
 }
 
 export function buildModelsArgs(): string[] {

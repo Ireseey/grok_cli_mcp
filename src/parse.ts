@@ -135,3 +135,35 @@ function tryParseJsonBlob(raw: string): unknown {
 export function looksUnauthenticated(stdout: string): boolean {
   return /not authenticated/i.test(stdout);
 }
+
+export function explainAuthFailure(stderr: string, authFileExists: boolean, authPath: string): string {
+  const detail = stderr
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) =>
+      /can't read the login store|expected struct|GrokAuth|StoredLogin|no login to fetch|not authenticated|Not logged in/i.test(
+        line,
+      ),
+    );
+  const extra = detail ? ` CLI said: ${detail.slice(0, 360)}` : "";
+  if (/can't read the login store|expected struct StoredLogin|expected struct GrokAuth/i.test(stderr)) {
+    return (
+      `Found ${authPath}, but this Grok Build cannot parse it. That file is usually still the legacy CLI format. ` +
+      "On the host, run `grok login` (unified CLI, https://x.ai/cli/unified/install.sh) so it rewrites ~/.grok/auth.json, then restart the container. The docker run line can stay the same." +
+      extra
+    );
+  }
+  if (!authFileExists) {
+    return (
+      `No ${authPath}. Mount -v "$HOME/.grok:/root/.grok" (container path /root/.grok). ` +
+      "Do not pass an empty XAI_API_KEY; a blank value overrides the mounted login." +
+      extra
+    );
+  }
+  return (
+    `Found ${authPath}, but grok still reports it is not authenticated. On the host run \`grok whoami\`. ` +
+    "If the host is logged in and the container is not, rebuild the image so its grok matches the host CLI, then restart. " +
+    "Do not pass an empty XAI_API_KEY." +
+    extra
+  );
+}
