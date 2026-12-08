@@ -245,6 +245,7 @@ test("unreadable legacy auth.json is not reported as a missing mount", () => {
     "Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh",
   );
   assert.match(effort ?? "", /Plus/);
+  assert.match(effort ?? "", /SuperGrok/);
   assert.equal(explainEffortIgnored("ok"), undefined);
   const sessionDir = mkdtempSync(path.join(tmpdir(), "cursor-session-"));
   writeFileSync(

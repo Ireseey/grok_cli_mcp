@@ -1,6 +1,8 @@
 # grok-cli-mcp
 
-把本机的 [Grok CLI](https://docs.x.ai/build/overview)（Grok Build）包成 MCP。给 Claude、Cursor、反重力用。
+把终端里的 [Grok CLI](https://docs.grok.com/build/overview)（Grok Build TUI，`grok` 命令）包成 MCP。给反重力、Claude 或其他 MCP 客户端用。
+
+这不是 Grok Build 桌面编辑器（Agents Window，原 Cursor）。两套分开安装，可以同时留着，需要哪个用哪个。这只镜像只跑终端二进制，不下载、也不启动桌面编辑器。
 
 没传 `model` 时固定 `-m grok-4.7`，没传 `effort` 时固定 `--effort high`。这就是 TUI 右下角的 **Grok 4.7 (high)**。
 
@@ -58,20 +60,20 @@ docker run --rm -i \
 
 ## 登录
 
-镜像里的 CLI 是统一版 Grok Build（`grok --version` 带 `[unified]`，例如 `grok 2.0.15 (…, public 1.0.106) [unified]`）。
+镜像里的 CLI 是终端统一版 Grok Build TUI（`grok --version` 带 `[unified]`，例如 `grok 2.0.15 (…, public 1.0.106) [unified]`）。安装脚本是 `https://x.ai/cli/unified/install.sh`。桌面编辑器是另一份安装包，不在这个镜像里。
 
 宿主机 PATH 上的 `grok` 经常仍是公开版 `1.0.106`，**没有** `[unified]`。那只二进制：
 
 - 不认识 `whoami`。`grok whoami --format json` 会报 `unexpected argument '--format'`，Usage 是 `grok --reasoning-effort <EFFORT> <PROMPT>...`。
 - `grok login` 成功也只是把 OIDC 写进 `~/.grok/auth.json` 的 `https://auth.x.ai::…` 槽（字段名是 `key` / `refresh_token`）。
 
-容器里的统一版 `whoami` 跟 Cursor 的 `agent status` 一样，只看 `accessToken` / `refreshToken`。所以上面那份 `auth.json` 挂进去之后，它仍然打印：
+容器里的统一版 `whoami` 只看 `accessToken` / `refreshToken`。公开版写进 `https://auth.x.ai::` 的 OIDC，它不认。所以上面那份 `auth.json` 挂进去之后，它仍然打印：
 
 ```json
 {"status":"unauthenticated","isAuthenticated":false,"hasAccessToken":false,"hasRefreshToken":false,"message":"Not logged in"}
 ```
 
-这不是没挂载，也不是空的 `XAI_API_KEY`。不要改现有的 `docker run`。用**容器里的**二进制登录。统一版成功后，会话在已挂载的 `auth.json` 顶层键 `cursor::session`（字段名是 `key` / `refresh_token`，不要把值打出来）。`$XDG_CONFIG_HOME/cursor/auth.json` 可以没有。
+这不是没挂载，也不是空的 `XAI_API_KEY`。不要改现有的 `docker run`。用**容器里的**终端二进制登录，账号用 grok.com 上那份 SuperGrok，不要改登桌面编辑器的旧 Cursor 套餐。统一版成功后，会话在已挂载的 `auth.json` 顶层键 `cursor::session`（字段名是 `key` / `refresh_token`，不要把值打出来）。这个键名是终端 CLI 的凭证格式，不表示装了桌面编辑器。`$XDG_CONFIG_HOME/cursor/auth.json` 可以没有。
 
 ```bash
 docker exec -it -e NO_OPEN_BROWSER=1 GrokMCP /usr/local/bin/grok --no-leader login --device-auth
@@ -79,9 +81,9 @@ docker exec GrokMCP /usr/local/bin/grok --no-leader whoami --format json
 docker exec GrokMCP /usr/local/bin/grok --version
 ```
 
-`whoami` 慢，通常不是 MCP。统一版二进制大约 310MB，冷启动要几秒，并且会刷新 Cursor 会话。如果要十几秒以上，多半是挂载进来的 `~/.grok/config.toml` 开了 `[cli] use_leader = true`，CLI 去连宿主机的 `~/.grok/leader.sock`。上面的 `--no-leader` 让它不要等那个 socket。现有镜像不用改 `docker run` 也能这么跑。新镜像会把 `GROK_LEADER_SOCKET` 设成 `/tmp/grok-mcp-leader.sock`，MCP 自己的调用也会带 `--no-leader`。
+`whoami` 慢，通常不是 MCP。统一版二进制大约 310MB，冷启动要几秒，并且会刷新终端 CLI 的会话。如果要十几秒以上，多半是挂载进来的 `~/.grok/config.toml` 开了 `[cli] use_leader = true`，CLI 去连宿主机的 `~/.grok/leader.sock`。上面的 `--no-leader` 让它不要等那个 socket。现有镜像不用改 `docker run` 也能这么跑。新镜像会把 `GROK_LEADER_SOCKET` 设成 `/tmp/grok-mcp-leader.sock`，MCP 自己的调用也会带 `--no-leader`。
 
-镜像设了 `NO_OPEN_BROWSER=1`。如果这只二进制没有 `--device-auth`，去掉它再跑，终端会打印链接，在宿主机浏览器打开。浏览器打开 `cursor.com`、页面上写 Cursor，都是统一版的正常登录（`surface=grok-build`、`unified_login=1`）。终端打印 `Signed in`，并且 `whoami` 里 `isAuthenticated` 为 `true`，才算登录成功。MCP 下一次调用就用这份凭证，不用重建容器。
+镜像设了 `NO_OPEN_BROWSER=1`。如果这只二进制没有 `--device-auth`，去掉它再跑，终端会打印链接，在宿主机浏览器打开。登录页可能仍写着 Cursor 或打开 `cursor.com`，那是终端统一版的登录页（`surface=grok-build`、`unified_login=1`），不是去安装桌面编辑器。用 SuperGrok 那个账号登。终端打印 `Signed in`，并且 `whoami` 里 `isAuthenticated` 为 `true`，才算登录成功。MCP 下一次调用就用这份凭证，不用重建容器。
 
 不要在 Grok 的对话框里执行 `whoami`。那是 Linux 用户名，不是 Grok 账号。
 
@@ -89,22 +91,22 @@ docker exec GrokMCP /usr/local/bin/grok --version
 
 ## 这次登录和额度
 
-上一节的 `grok login --device-auth` 登的是 **Cursor / Grok Build 账号**。容器里的 `grok` 和这个 MCP 用同一份。
+上一节登的是**终端** Grok CLI / Grok Build TUI。容器里的 `grok` 和这个 MCP 用同一份。桌面编辑器可以另外装，这只容器不用它。
 
 | 问题 | 结论 |
 | --- | --- |
+| 这是桌面编辑器吗 | 不是。镜像只有 `https://x.ai/cli/unified/install.sh` 装上的 `grok`。桌面编辑器（Agents Window，原 Cursor）是另一份安装，官方也写明两套可以同时用在同一批项目上。 |
 | 和容器里的 `grok` 一样吗 | 一样。MCP 每次工具调用就是无头跑 `/usr/local/bin/grok`。模型、effort、权限、沙箱、会话 id 都是同一套旗标。 |
 | 和宿主机 `grok 1.0.106` 一样吗 | 不一样。宿主机那只公开版没有 `[unified]`。它的 `grok login` 写进 `auth.json` 的 OIDC 槽，统一版 `whoami` 不认。 |
-| 工作方式和 TUI 一致吗 | 同一套 harness：Grok Build 2，底下是 Cursor 的 agent，不是旧的 1.x 提示词 CLI。MCP 没有对话框，一次工具调用是一轮 `-p`。示例命令写了 `read-only` 时，Grok 不能改文件。删掉那一行后上限是镜像默认 `default`，它可以改 `/workspace`。 |
-| 买了 Grok Pro，CLI 和 Cursor 额度独立吗 | 不按「CLI / 编辑器」拆成两份。看下面的套餐，不要按商品名猜。 |
+| 工作方式和 TUI 一致吗 | 就是这只 TUI 的无头模式。底下的 agent harness 沿用了原 Cursor 的运行时，所以凭证键名叫 `cursor::session`。MCP 没有对话框，一次工具调用是一轮 `-p`。示例命令写了 `read-only` 时，Grok 不能改文件。删掉那一行后上限是镜像默认 `default`，它可以改 `/workspace`。 |
 
-官方额度（2026-12，以文档为准）：
+额度（2026-12，以文档为准）：
 
-- **The X Subscription**（Free、Plus、Premium、Super、Ultra）：每周一个池，[Grok Build、Grok Bot、Grok 应用共用](https://docs.grok.com/x-subscription/usage-limits)，不按产品拆开。`grok-4.7` 这类自家模型走这个池。Claude、GPT 等第三方模型不在池子里，从预付费里按 API 价扣。用量在 [grok.com/dashboard](https://grok.com/dashboard) 的 Usage。
-- **旧的 Cursor 套餐**（Pro、Pro+、Ultra 等）：按月两个池，自家模型（Grok 4.7 / 4.6 / 4.5、Composer）和第三方模型分开。这次 device-auth 登的是 Cursor 账号，容器里的 CLI 和 Cursor 里的 Agent **共用**这个账号的自家模型池，不是再给 CLI 单独一份。它也不会自动去扣 grok.com 上另一份 SuperGrok 聊天额度，除非这个账号已经并进 The X Subscription。
-- 单独的 SuperGrok 只是给关联的 Cursor 账号发 Grok Bot 额度，不取消、也不替换 Cursor Pro。两份订阅都在、又还没合并时，账单各算各的。
+- **SuperGrok** 是一个周额度池，[Chat、图像和视频（Imagine）、Voice、Build 共用](https://docs.grok.com/grok/faq)，不再按产品拆成各自的每日上限。终端 CLI 就是这里的 Build。用量在 grok.com 的 Settings → Usage，百分比按 API、Build、Chat、图像和视频、Voice 拆开。终端跑一轮，Build 那一栏应跟着动。
+- 同一份 The X Subscription 上，[Grok Build 的编辑器 Agent、TUI、Cloud Agents、Grok Bot 和 Grok 应用也进这个周池](https://docs.grok.com/build/agents-window/models-and-pricing)。所以桌面编辑器如果登的是**同一个** SuperGrok / X 订阅，也会花这份周额度。需要桌面时再用它；这只 MCP 不启动它。
+- **旧的 Cursor 套餐**（Pro、Pro+、Ultra，按月两个池）是另一笔账。终端如果登成那个账号，花的是 Cursor 月额度，不会去扣 SuperGrok 的周池。要周池，就在容器里用 SuperGrok 账号重登。不要改挂载。
 
-没有一份和 Cursor 完全无关、就叫 “Grok Pro” 的现行 CLI 套餐。这次登录花的是这个 Cursor / Grok Build 账号的用量。
+API key（`XAI_API_KEY`）按 API 价计费，不走这份周池。已经挂了 `~/.grok` 就不要再传 key，空字符串还会挡住登录。
 
 ## 未登录
 
@@ -221,7 +223,7 @@ Grok 4.7 has no effort levels; ignoring --effort/--reasoning-effort xhigh
 | `none` | 只有 `grok-4.3` | 4.7 不能关推理，传 `none` 会被拒绝或忽略 |
 | `minimal` `max` | CLI 枚举里有 | 4.7 的目录通常没有。不要当成比 `xhigh` 更高 |
 
-容器里这次登录是 Cursor / Grok Build 账号。网页上的 SuperGrok 不自动给这份 CLI 换档。要确认，在容器里看 `grok models` 的星号，并在 TUI 里用 `/effort`：没有菜单就是套餐锁了，不是模型 id 写错。
+终端 CLI 这次应登 SuperGrok。那个周池和 Chat、Imagine、Voice 共用，Premium 及以上可以选 `low` `medium` `high` `xhigh`。目录不给档，多半是登成了 Plus、旧的 Start，或另一份按月计费的 Cursor 套餐，不是网页上的 SuperGrok。在 grok.com 的 Settings → Usage 看：终端跑完，Build 应和 Chat、图像和视频、Voice 在同一条周用量里变动。Build 不动，就是登错账号了，用 SuperGrok 重登，不要改挂载。TUI 里的 `/effort` 没有菜单，同样是套餐锁了，不是模型 id 写错。
 
 2026-12-08 没有 `grok-4.8`。`grok-4.7` 就是当前旗舰，所以默认模型继续钉它，而不是每次调用先跑 `grok models` 去猜“最新”。星号以前会落在 `grok-4.6` 或字面 `default`。
 

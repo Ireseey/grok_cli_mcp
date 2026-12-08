@@ -192,7 +192,7 @@ export function cursorAuthPaths(env: NodeJS.ProcessEnv, grokHome: string): strin
   return [...new Set(paths)];
 }
 
-/** Unified 2.x stores the Cursor login as this top-level key inside GROK_HOME/auth.json. */
+/** Unified 2.x TUI stores its login under this key. The name is the harness format, not the desktop editor. */
 export const CURSOR_SESSION_KEY = "cursor::session";
 
 export type CursorAuthKind = "session" | "file" | "no";
@@ -235,9 +235,10 @@ export function explainBwrapFailure(stderr: string): string | undefined {
 export function explainEffortIgnored(stderr: string): string | undefined {
   if (!/has no effort levels/i.test(stderr)) return undefined;
   return (
-    "MCP 已经把 --effort 传给 CLI。CLI 查的是这个登录账号的模型目录，目录里该模型没有可选 effort，于是打印 has no effort levels 并忽略 --effort / --reasoning-effort，请求仍会完成。" +
-    "Grok 4.7 在 API 以及 Grok Build Premium（或旧的 Pro）及以上是 low、medium、high（模型默认）、xhigh。" +
-    "Plus 和旧的 Start 把 Grok 4.7 固定在 medium，不能改档，也不能开 Fast，CLI 就会这么说。这和网页上的 SuperGrok 不是同一份套餐。" +
+    "MCP 已经把 --effort 传给 CLI。CLI 查的是这次登录的模型目录，目录里该模型没有可选 effort，于是打印 has no effort levels 并忽略 --effort / --reasoning-effort，请求仍会完成。" +
+    "这只容器是终端 Grok CLI（Grok Build TUI），不是桌面编辑器。SuperGrok 的周额度池和 Chat、Imagine、Voice、终端 Build 共用。" +
+    "目录不给档，常见是这次登录不是那份 SuperGrok，而是 Plus 或旧的 Start：它们把 Grok 4.7 固定在 medium，不能改档，也不能开 Fast。旧的 Cursor 月套餐也是另一笔账。" +
+    "在 grok.com 的 Settings → Usage 看 Build 是否和 Chat、图像和视频、Voice 一起动。不动就用 SuperGrok 账号重新 grok login，不要改挂载。" +
     "none 不能关掉 4.7 的推理。max 不在 4.7 的目录里。2026-12 没有比 grok-4.7 更新的官方旗舰 id。"
   );
 }
@@ -299,7 +300,7 @@ function unifiedLoginHint(authPath: string, ctx: AuthHintContext): string {
   const refresh = ctx.oidcHasRefresh ? " refresh_token 也在，统一版仍然不拿它当 hasRefreshToken。" : "";
   return (
     `${measured}${version}${oidc}${refresh} ` +
-    "统一版（grok 2.x [unified]）的 whoami 跟 Cursor `agent status` 一样，只看 accessToken/refreshToken。" +
+    "统一版（grok 2.x [unified]）是终端 Grok CLI，不是桌面编辑器。whoami 只看 accessToken/refreshToken。" +
     "宿主机普通终端如果是 grok 1.0.106 且没有 [unified]，`grok whoami --format json` 会报 unexpected argument '--format'，Usage 是 `grok --reasoning-effort <EFFORT> <PROMPT>...`。那次 `grok login` 写进 ~/.grok 的会话，容器里的这只二进制不认。不要在 TUI 对话框里输入 whoami。" +
     "挂载没丢。不要加 XAI_API_KEY，也不要改现有的 docker run。" +
     "用容器里的统一版重新登录（镜像已设 NO_OPEN_BROWSER=1；没有 --device-auth 就去掉它，终端会打印链接）：" +
