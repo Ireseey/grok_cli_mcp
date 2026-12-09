@@ -4,7 +4,7 @@
 
 这不是 Grok Build 桌面编辑器（Agents Window，原 Cursor）。两套分开安装，可以同时留着，需要哪个用哪个。这只镜像只跑终端二进制，不下载、也不启动桌面编辑器。
 
-没传 `model` 时固定 `-m grok-4.7`、`--effort high`。登录进 grok.com 之后，`grok models` 的默认 id 就是 `grok-4.7`，另外还有 `grok-4.7-build-fast`、`grok-4.6`、`grok-4.5`。不要再把 `grok-4.7` 改成 `grok-4.6`。
+没传 `model` 时固定 `-m grok-4.7`、`--effort high`。登录进 grok.com 之后，稳定版 `grok-legacy models` 的默认 id 就是 `grok-4.7`，另外还有 `grok-4.7-build-fast`、`grok-4.6`、`grok-4.5`。容器里不带后缀的 `grok models` 是统一版，不要拿它的 `default` 判断这条。不要再把 `grok-4.7` 改成 `grok-4.6`。
 
 ## 目录
 
@@ -165,7 +165,7 @@ python3 -c 'import json; p="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok/aut
 
 `grok usage --json` 在 1.0.106 上固定打印 `can't show your plan's usage here yet`，不读账号。不能用它判断通不通。页面不再调用它。
 
-登录后的 `grok models` 已经给出能传给 `-m` 的 id。默认就是 `grok-4.7`，不是显示名换算出来的：
+登录后的稳定版列表用 `grok-legacy models`（宿主机 `grok 1.0.106` 的 `grok models` 也是这份）。能传给 `-m` 的 id 默认就是 `grok-4.7`，不是显示名换算出来的：
 
 ```text
 You are logged in with grok.com.
@@ -193,6 +193,41 @@ GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
 输出里带星号的应是 `grok-4.7`。不用改 `docker run`。
 
 容器里直连 `cli-chat-proxy.grok.com` 时，IPv4 和 IPv6 都会 `Connect: operation timed out`。这只 1.0.106 已经接受 `-m grok-4.7`。`/usr/local/bin/grok-legacy` 是包装：没有 `http_proxy` / `https_proxy` 时，若 `127.0.0.1:7890` 能连上，就把它设成 HTTP 代理，再执行 `/usr/local/bin/grok-legacy.bin`。已经有代理就不动。不设置 `XAI_API_KEY`，也不换 `/usr/local/bin/grok`。
+
+### 容器里核对 -m
+
+无头进程成功时，命令行是 `/usr/local/bin/grok-legacy.bin`，里面有 `-m grok-4.7`。`model` 和 `currentModelId` 这两个键没有，不要用它们判断失败。
+
+容器里的 `grok` 是 `/usr/local/bin/grok`（统一版）。在会话里如果让它跑 `grok models`，PATH 找到的是这一只，原样输出是：
+
+```text
+You are not authenticated.
+
+Default model: default
+
+Available models:
+  * default (default)
+```
+
+这不是稳定版目录，也不说明 `-m grok-4.7` 失败。列稳定版用 `grok-legacy`，不要把 `/usr/local/bin/grok` 换成它。
+
+在页面或 `/v1` 里这样问：
+
+```text
+不要说你是哪一个模型。只做只读检查，不要改文件。
+打印当前进程命令行里 -m 的原始值。列模型时只跑：
+/usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock models
+不要跑不带 -legacy 的 grok。
+在 /root/.grok 的本会话里，按原样输出这些键：
+summary.json 的 current_model_id，
+updates.jsonl 的 modelId，
+events.jsonl 的 model_id，
+prompt_context.json 的 system_prompt_label，
+chat_history.jsonl 里 assistant 的 model_id。
+键 model 和 currentModelId 没有就写“没有”。不要推测。
+```
+
+对得上才算这条无头调用成功：`-m`、`current_model_id`、`modelId`、`events.jsonl` 的 `model_id` 都是 `grok-4.7`；`system_prompt_label` 是 `Grok 4.7`；assistant 的 `model_id` 是 `grok-4.7-build`；`grok-legacy models` 的星号是 `grok-4.7`。
 
 底栏 `Shift+Tab` 只有四档，都能对应到同一只 CLI：
 
@@ -240,7 +275,7 @@ curl -s http://127.0.0.1:8080/v1/chat/completions \
 
 ## 未登录
 
-`grok_models` 返回 `You are not authenticated` 和 `Default model: default` 时，按顺序看。返回里的 `whoami`、`version`、`authFile`、`cursorAuth` 就是容器里这两条命令的结果，不必再猜。
+`grok_models` 返回 `You are not authenticated` 和 `Default model: default` 时，按顺序看。返回里的 `whoami`、`version`、`authFile`、`cursorAuth` 就是容器里这两条命令的结果，不必再猜。会话壳里的 `grok models` 打出同样两行时，先看 `command -v grok`。若是 `/usr/local/bin/grok`，那是统一版二进制，不是这条 MCP。稳定版用 `grok-legacy models`。
 
 | 现象 | 原因 | 处理 |
 | --- | --- | --- |
@@ -278,6 +313,15 @@ docker exec GrokMCP /usr/local/bin/grok --no-leader models
 ```
 
 容器里这一行必须带 `[unified]`。宿主机 `grok --version` 可以是不带这个标记的 `1.0.106`，那只说明宿主机的登录不能给容器用。
+
+稳定版目录不要用上面的 `/usr/local/bin/grok models`：
+
+```bash
+docker exec GrokMCP /usr/local/bin/grok-legacy --leader-socket /tmp/grok-mcp-leader.sock models
+docker exec GrokMCP /usr/local/bin/grok-legacy --version
+```
+
+`grok-legacy --version` 是 `1.0.106`，不带 `[unified]`。星号应是 `grok-4.7`。
 
 ## 和 CLI 的对应关系
 
@@ -539,7 +583,7 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
 | `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。管理页 `/ui` 的密钥。生成：`openssl rand -hex 24`。不设或空字符串则页面接口 503。设了 `BRIDGE_API_KEY` 之后，这把密钥不能调 `/v1`。不要当成 `XAI_API_KEY` |
 | `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 的 Bearer。不设时 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉 |
-| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 没写 `model` 时的 `-m`。登录后 `grok models` 的星号就是 `grok-4.7`。不要改成 `grok-4.6` |
+| `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 没写 `model` 时的 `-m`。登录后 `grok-legacy models` 的星号就是 `grok-4.7`。容器里的 `grok models` 是统一版。不要改成 `grok-4.6` |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |
 | `GROK_MCP_TIMEOUT_MS` | `600000` | 一次 `grok` 子进程最多跑多久，毫秒。到点杀掉。`high` / `xhigh` 时客户端超时不要短于这个数 |
