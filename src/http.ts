@@ -7,7 +7,7 @@ import type { AppConfig } from "./config.js";
 import { cursorAuthKind } from "./parse.js";
 import { sanitizeChildEnv } from "./runner.js";
 import { createGrokMcpServer } from "./server.js";
-import { bridgeConfigured, poolMode, registerOpenAi, uiConfigured } from "./openai.js";
+import { bridgeConfigured, poolMode, registerOpenAi, requireBridgeAuth, uiConfigured } from "./openai.js";
 import { registerUi } from "./ui.js";
 
 export async function startHttp(config: AppConfig): Promise<Server> {
@@ -72,13 +72,13 @@ export async function startHttp(config: AppConfig): Promise<Server> {
     }
   };
 
-  app.post("/mcp", (req, res) => {
+  app.post("/mcp", requireBridgeAuth, (req, res) => {
     void handle(req, res);
   });
-  app.get("/mcp", (req, res) => {
+  app.get("/mcp", requireBridgeAuth, (req, res) => {
     void handle(req, res);
   });
-  app.delete("/mcp", (req, res) => {
+  app.delete("/mcp", requireBridgeAuth, (req, res) => {
     void handle(req, res);
   });
 

@@ -506,22 +506,27 @@ git init
 
 ## 反重力
 
-不在商店里，自己写配置。全局：`~/.gemini/config/mcp_config.json`。只给当前仓库：`<仓库>/.agents/mcp_config.json`。
+不在商店里，自己写配置。密钥写进本机的 `mcp_config.json`，不要写进仓库。全局仍是 `~/.gemini/config/mcp_config.json`。只给当前仓库仍是 `<仓库>/.agents/mcp_config.json`。
 
-容器已经在跑、端口是 `127.0.0.1:8080` 时，用 HTTP，不要再 `docker run` 一次：
+容器已经在跑、端口是 `127.0.0.1:20133` 时，用 HTTP，不要再 `docker run` 一次：
 
 ```json
 {
   "mcpServers": {
     "grok": {
-      "serverUrl": "http://127.0.0.1:8080/mcp",
+      "serverUrl": "http://127.0.0.1:20133/mcp",
+      "headers": {
+        "Authorization": "Bearer <BRIDGE_API_KEY>"
+      },
       "timeoutSeconds": 600
     }
   }
 }
 ```
 
-`serverUrl` 是反重力的 Streamable HTTP 字段（`url` 也能用，不要写 `httpUrl`）。端点必须是这台机器上的 `127.0.0.1`，因为现有发布只绑了本机。全局配置会让每个反重力工作区都连同一只容器；项目之间靠 `cwd` 分开，不靠再起容器。
+`serverUrl` 不变（`url` 也能用，不要写 `httpUrl`）。`Bearer` 的值就是池密钥 `BRIDGE_API_KEY`，和 `curl /v1/chat/completions` 的是同一把，不是 `BRIDGE_ADMIN_KEY`，也不是 `XAI_API_KEY`。没带这把头，或密钥不对，`POST` / `GET` / `DELETE /mcp` 都是 401。两把都空则是 503，和 `/v1` 一样。设了池密钥之后，管理密钥开不了 `/mcp`。`/healthz` 仍然公开。stdio 不走这道鉴权，下面那份 `command` 不用加这个头。
+
+端点必须是这台机器上的 `127.0.0.1`，因为现有发布只绑了本机。全局配置会让每个反重力工作区都连同一只容器；项目之间靠 `cwd` 分开，不靠再起容器。
 
 不想长驻容器、只给当前目录用 stdio 时：
 
@@ -582,7 +587,7 @@ CLI 一次小升级仍然要重下那一个 310MB 的文件。Docker 不对单�
 | `PORT` | 不单独设 | 没写 `GROK_MCP_PORT` 时才用它当端口。有些平台会自己注入 `PORT` |
 | `GROK_MCP_HTTP_JSON` | 不设置 | 仅 `http`。不设时 MCP 响应是 SSE。设成 `1` 改成一次性 JSON。反重力用 Streamable HTTP，保持不设。OpenAI 桥的 `stream: true` 不受这个开关影响 |
 | `BRIDGE_ADMIN_KEY` | 不设置 | 仅 `http`。管理页 `/ui` 的密钥。生成：`openssl rand -hex 24`。不设或空字符串则页面接口 503。设了 `BRIDGE_API_KEY` 之后，这把密钥不能调 `/v1`。不要当成 `XAI_API_KEY` |
-| `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 的 Bearer。不设时 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉 |
+| `BRIDGE_API_KEY` | 不设置 | 仅 `http`。池密钥，建议 `gsb-$(openssl rand -hex 16)`。`/v1/chat/completions`、`/v1/responses`、`/v1/models` 以及 `POST`/`GET`/`DELETE /mcp` 的 Bearer，和反重力 `Authorization`、`curl /v1/chat/completions` 是同一把。设了之后 `BRIDGE_ADMIN_KEY` 不能开 `/mcp`，也不能调 `/v1`。不设时 `/mcp` 和 `/v1` 仍认 `BRIDGE_ADMIN_KEY`。空字符串会被丢掉。不是 `XAI_API_KEY` |
 | `GROK_MCP_DEFAULT_MODEL` | `grok-4.7` | 没写 `model` 时的 `-m`。登录后 `grok-legacy models` 的星号就是 `grok-4.7`。容器里的 `grok models` 是统一版。不要改成 `grok-4.6` |
 | `GROK_MCP_DEFAULT_EFFORT` | `high` | 调用没写 `effort` 时的 `--effort`。可选 `none` `minimal` `low` `medium` `high` `xhigh` `max`。账号目录不给档位时 CLI 会忽略，见 [effort 是怎么传的](#effort-是怎么传的) |
 | `GROK_MCP_PERMISSION_CEILING` | `default` | 权限上限。这一行可以不写，那就是 `default`：不强制沙箱，也允许更松的模式。写成 `read-only` 时，不传 `permission_mode` 也是只读，并拒绝更松的名字。别名 `yolo`=`always-approve`，`auto-review`=`auto` |

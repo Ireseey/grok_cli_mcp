@@ -259,6 +259,10 @@ test("permission_mode alias stays inside the ceiling", async () => {
 });
 
 test("streamable HTTP endpoint serves grok_query", async () => {
+  const previousPool = process.env.BRIDGE_API_KEY;
+  const previousAdmin = process.env.BRIDGE_ADMIN_KEY;
+  process.env.BRIDGE_API_KEY = "gsb-http-test";
+  process.env.BRIDGE_ADMIN_KEY = "admin-http-test";
   process.env.GROK_BINARY = MOCK;
   process.env.GROK_MCP_HTTP_JSON = "1";
   delete process.env.GROK_MCP_DEFAULT_MODEL;
@@ -276,7 +280,9 @@ test("streamable HTTP endpoint serves grok_query", async () => {
   const address = server.address();
   assert.ok(address && typeof address === "object");
   const client = new Client({ name: "http-test", version: "0.0.0" });
-  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${address.port}/mcp`));
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${address.port}/mcp`), {
+    requestInit: { headers: { Authorization: "Bearer gsb-http-test" } },
+  });
   try {
     await client.connect(transport);
     const body = toolJson(await client.callTool({ name: "grok_query", arguments: { prompt: "via http" } }));
@@ -287,8 +293,99 @@ test("streamable HTTP endpoint serves grok_query", async () => {
     const healthBody = (await health.json()) as { model: string; sse: boolean };
     assert.equal(healthBody.model, "grok-4.7");
     assert.equal(healthBody.sse, false);
+    assert.equal(JSON.stringify(healthBody).includes("gsb-http-test"), false);
+    assert.equal(JSON.stringify(healthBody).includes("admin-http-test"), false);
   } finally {
+    if (previousPool === undefined) delete process.env.BRIDGE_API_KEY;
+    else process.env.BRIDGE_API_KEY = previousPool;
+    if (previousAdmin === undefined) delete process.env.BRIDGE_ADMIN_KEY;
+    else process.env.BRIDGE_ADMIN_KEY = previousAdmin;
     await client.close();
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});
+
+test("BRIDGE_API_KEY gates POST GET and DELETE /mcp", async () => {
+  const previousPool = process.env.BRIDGE_API_KEY;
+  const previousAdmin = process.env.BRIDGE_ADMIN_KEY;
+  const pool = "gsb-mcp-pool";
+  const admin = "mcp-admin-key";
+  process.env.BRIDGE_API_KEY = pool;
+  process.env.BRIDGE_ADMIN_KEY = admin;
+  process.env.GROK_BINARY = MOCK;
+  const config = loadConfig({
+    GROK_BINARY: MOCK,
+    GROK_MCP_HOST: "127.0.0.1",
+    GROK_MCP_PORT: "0",
+    GROK_MCP_DEFAULT_MODEL: "grok-4.7",
+    GROK_MCP_DEFAULT_EFFORT: "high",
+    GROK_MCP_HTTP_JSON: "1",
+  });
+  const server = await startHttp({ ...config, port: 0, host: "127.0.0.1" });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const initBody = JSON.stringify({
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "mcp-auth", version: "0" },
+    },
+  });
+
+  async function call(method: "POST" | "GET" | "DELETE", authorization?: string): Promise<number> {
+    const headers: Record<string, string> = {};
+    if (method === "POST") {
+      headers["content-type"] = "application/json";
+      headers.accept = "application/json, text/event-stream";
+    }
+    if (method === "GET") headers.accept = "text/event-stream";
+    if (authorization) headers.authorization = authorization;
+    const response = await fetch(`${base}/mcp`, {
+      method,
+      headers,
+      body: method === "POST" ? initBody : undefined,
+    });
+    await response.body?.cancel();
+    return response.status;
+  }
+
+  try {
+    assert.equal(await call("POST"), 401);
+    assert.notEqual(await call("POST", `Bearer ${pool}`), 401);
+    assert.equal(await call("POST", `Bearer ${admin}`), 401);
+
+    assert.equal(await call("GET"), 401);
+    assert.equal(await call("GET", `Bearer ${admin}`), 401);
+    assert.notEqual(await call("GET", `Bearer ${pool}`), 401);
+
+    assert.equal(await call("DELETE"), 401);
+    assert.equal(await call("DELETE", `Bearer ${admin}`), 401);
+    assert.notEqual(await call("DELETE", `Bearer ${pool}`), 401);
+
+    const health = await fetch(`${base}/healthz`);
+    assert.equal(health.status, 200);
+    const healthText = await health.text();
+    assert.equal(healthText.includes(pool), false);
+    assert.equal(healthText.includes(admin), false);
+
+    delete process.env.BRIDGE_API_KEY;
+    assert.equal(await call("POST"), 401);
+    assert.notEqual(await call("POST", `Bearer ${admin}`), 401);
+    assert.equal(await call("POST", `Bearer ${pool}`), 401);
+
+    delete process.env.BRIDGE_ADMIN_KEY;
+    assert.equal(await call("POST"), 503);
+    assert.equal(await call("GET"), 503);
+    assert.equal(await call("DELETE"), 503);
+  } finally {
+    if (previousPool === undefined) delete process.env.BRIDGE_API_KEY;
+    else process.env.BRIDGE_API_KEY = previousPool;
+    if (previousAdmin === undefined) delete process.env.BRIDGE_ADMIN_KEY;
+    else process.env.BRIDGE_ADMIN_KEY = previousAdmin;
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
 });
