@@ -389,3 +389,118 @@ test("BRIDGE_API_KEY gates POST GET and DELETE /mcp", async () => {
     await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
   }
 });
+
+test("each MCP session has its own transport and a closed one can be replaced", async () => {
+  const previousPool = process.env.BRIDGE_API_KEY;
+  const previousAdmin = process.env.BRIDGE_ADMIN_KEY;
+  process.env.BRIDGE_API_KEY = "gsb-http-test";
+  process.env.BRIDGE_ADMIN_KEY = "admin-http-test";
+  process.env.GROK_BINARY = MOCK;
+  process.env.GROK_MCP_HTTP_JSON = "1";
+  const config = loadConfig({
+    GROK_BINARY: MOCK,
+    GROK_MCP_HTTP_JSON: "1",
+    GROK_MCP_HOST: "127.0.0.1",
+    GROK_MCP_PORT: "0",
+    GROK_MCP_DEFAULT_MODEL: "grok-4.7",
+    GROK_MCP_DEFAULT_EFFORT: "high",
+  });
+  const server = await startHttp({ ...config, port: 0, host: "127.0.0.1" });
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+  const auth = { Authorization: "Bearer gsb-http-test" };
+
+  function clientTransport(): StreamableHTTPClientTransport {
+    return new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: auth } });
+  }
+
+  async function rpc(method: "POST" | "GET" | "DELETE", sessionId?: string, body?: unknown) {
+    const headers: Record<string, string> = { ...auth };
+    if (method === "POST") {
+      headers["content-type"] = "application/json";
+      headers.accept = "application/json, text/event-stream";
+    }
+    if (method === "GET") headers.accept = "text/event-stream";
+    if (sessionId) headers["mcp-session-id"] = sessionId;
+    const response = await fetch(`${base}/mcp`, {
+      method,
+      headers,
+      body: method === "POST" ? JSON.stringify(body) : undefined,
+    });
+    const text = await response.text();
+    return { status: response.status, text, session: response.headers.get("mcp-session-id") };
+  }
+
+  const init = {
+    jsonrpc: "2.0",
+    id: 1,
+    method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "reconnect", version: "0" },
+    },
+  };
+  const left = new Client({ name: "left", version: "0.0.0" });
+  const right = new Client({ name: "right", version: "0.0.0" });
+  const leftTransport = clientTransport();
+  const rightTransport = clientTransport();
+  try {
+    await left.connect(leftTransport);
+    await right.connect(rightTransport);
+    assert.ok(leftTransport.sessionId);
+    assert.ok(rightTransport.sessionId);
+    assert.notEqual(leftTransport.sessionId, rightTransport.sessionId);
+    const leftCall = toolJson(await left.callTool({ name: "grok_query", arguments: { prompt: "left" } }));
+    const rightCall = toolJson(await right.callTool({ name: "grok_query", arguments: { prompt: "right" } }));
+    assert.equal((leftCall.argv as string[])[(leftCall.argv as string[]).indexOf("-p") + 1], "left");
+    assert.equal((rightCall.argv as string[])[(rightCall.argv as string[]).indexOf("-p") + 1], "right");
+
+    const again = await rpc("POST", leftTransport.sessionId, init);
+    assert.equal(again.status, 400);
+    assert.match(again.text, /already initialized/);
+
+    const bare = await rpc("POST", undefined, { jsonrpc: "2.0", id: 2, method: "tools/list" });
+    assert.equal(bare.status, 400);
+    const missing = await rpc("POST", "expired-session", { jsonrpc: "2.0", id: 3, method: "tools/list" });
+    assert.equal(missing.status, 404);
+    assert.match(missing.text, /Session not found/);
+    assert.equal((await rpc("GET")).status, 400);
+    assert.equal((await rpc("GET", "expired-session")).status, 404);
+    assert.equal((await rpc("DELETE")).status, 400);
+    assert.equal((await rpc("DELETE", "expired-session")).status, 404);
+
+    const closedId = leftTransport.sessionId;
+    assert.ok(closedId);
+    await leftTransport.terminateSession();
+    assert.equal((await rpc("POST", closedId, { jsonrpc: "2.0", id: 4, method: "tools/list" })).status, 404);
+    const stillRight = toolJson(await right.callTool({ name: "grok_query", arguments: { prompt: "still-right" } }));
+    assert.equal((stillRight.argv as string[])[(stillRight.argv as string[]).indexOf("-p") + 1], "still-right");
+
+    const reopened = await rpc("POST", undefined, init);
+    assert.equal(reopened.status, 200);
+    assert.ok(reopened.session);
+    assert.notEqual(reopened.session, closedId);
+    assert.notEqual(reopened.session, rightTransport.sessionId);
+
+    const third = new Client({ name: "third", version: "0.0.0" });
+    const thirdTransport = clientTransport();
+    await third.connect(thirdTransport);
+    const thirdCall = toolJson(await third.callTool({ name: "grok_query", arguments: { prompt: "third" } }));
+    assert.equal((thirdCall.argv as string[])[(thirdCall.argv as string[]).indexOf("-p") + 1], "third");
+    await third.close();
+
+    const health = await fetch(`${base}/healthz`);
+    assert.equal(health.status, 200);
+    assert.equal((await health.text()).includes("gsb-http-test"), false);
+  } finally {
+    await left.close().catch(() => undefined);
+    await right.close().catch(() => undefined);
+    if (previousPool === undefined) delete process.env.BRIDGE_API_KEY;
+    else process.env.BRIDGE_API_KEY = previousPool;
+    if (previousAdmin === undefined) delete process.env.BRIDGE_ADMIN_KEY;
+    else process.env.BRIDGE_ADMIN_KEY = previousAdmin;
+    await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())));
+  }
+});
