@@ -205,7 +205,11 @@ function writeSse(res: Response, event: string | undefined, data: unknown): void
 export function registerOpenAi(app: import("express").Express, config: AppConfig): void {
   const auth = requireBridgeAuth;
 
-  app.get("/v1/models", auth, (_req, res) => {
+  // Every /v1/* path and method sits behind the pool key, so a probe without the
+  // header is 401 even on a method or path the bridge does not implement.
+  app.use("/v1", auth);
+
+  const models = (_req: Request, res: Response): void => {
     res.json({
       object: "list",
       data: [
@@ -217,7 +221,9 @@ export function registerOpenAi(app: import("express").Express, config: AppConfig
         },
       ],
     });
-  });
+  };
+  app.get("/v1/models", auth, models);
+  app.post("/v1/models", auth, models);
 
   app.post("/v1/chat/completions", auth, async (req, res) => {
     const body = (req.body ?? {}) as Json;

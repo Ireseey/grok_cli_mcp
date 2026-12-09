@@ -5,3 +5,4 @@ coverage
 .env
 .env.*
 test/.mock-log-*
+.agents/mcp_config.json

@@ -147,6 +147,19 @@ test("pool key owns /v1 and the admin key owns /ui", async () => {
     const poolOnApi = await fetch(`${base}/v1/models`, { headers: { authorization: `Bearer ${POOL}` } });
     assert.equal(poolOnApi.status, 200);
 
+    for (const method of ["GET", "POST", "DELETE"]) {
+      const bare = await fetch(`${base}/v1/models`, { method });
+      assert.equal(bare.status, 401, `${method} /v1/models without a key`);
+      const admin = await fetch(`${base}/v1/models`, { method, headers: { authorization: `Bearer ${KEY}` } });
+      assert.equal(admin.status, 401, `${method} /v1/models with the admin key`);
+    }
+    const unknownBare = await fetch(`${base}/v1/nope`, { method: "POST" });
+    assert.equal(unknownBare.status, 401);
+    const postModels = await fetch(`${base}/v1/models`, { method: "POST", headers: { authorization: `Bearer ${POOL}` } });
+    assert.equal(postModels.status, 200);
+    const postModelsBody = (await postModels.json()) as { data: Array<{ id: string }> };
+    assert.equal(postModelsBody.data[0]?.id, "grok-4.7");
+
     const status = await fetch(`${base}/ui/api/status`, { headers: { authorization: `Bearer ${KEY}` } });
     assert.equal(status.status, 200);
     const body = (await status.json()) as { pool: string; poolKey: string | null; model: string };

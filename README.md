@@ -508,13 +508,13 @@ git init
 
 不在商店里，自己写配置。密钥写进本机的 `mcp_config.json`，不要写进仓库。全局仍是 `~/.gemini/config/mcp_config.json`。只给当前仓库仍是 `<仓库>/.agents/mcp_config.json`。
 
-容器已经在跑、端口是 `127.0.0.1:20133` 时，用 HTTP，不要再 `docker run` 一次：
+容器已经在跑时，用 HTTP，不要再 `docker run` 一次。端口以 `docker logs` 里 `http ready http://…` 那一行为准。`--net=host` 且没设 `GROK_MCP_PORT` 时进程听 `0.0.0.0:8080`，反重力就连 `127.0.0.1:8080`，不是 `20133`：
 
 ```json
 {
   "mcpServers": {
     "grok": {
-      "serverUrl": "http://127.0.0.1:20133/mcp",
+      "serverUrl": "http://127.0.0.1:8080/mcp",
       "headers": {
         "Authorization": "Bearer <BRIDGE_API_KEY>"
       },
@@ -524,9 +524,9 @@ git init
 }
 ```
 
-`serverUrl` 不变（`url` 也能用，不要写 `httpUrl`）。`Bearer` 的值就是池密钥 `BRIDGE_API_KEY`，和 `curl /v1/chat/completions` 的是同一把，不是 `BRIDGE_ADMIN_KEY`，也不是 `XAI_API_KEY`。没带这把头，或密钥不对，`POST` / `GET` / `DELETE /mcp` 都是 401。两把都空则是 503，和 `/v1` 一样。设了池密钥之后，管理密钥开不了 `/mcp`。`/healthz` 仍然公开。stdio 不走这道鉴权，下面那份 `command` 不用加这个头。
+`serverUrl` 用日志里的端口（`url` 也能用，不要写 `httpUrl`）。`Authorization` 的值必须带 `Bearer ` 前缀，只写裸密钥是 401。`Bearer` 的值就是池密钥 `BRIDGE_API_KEY`，和 `curl /v1/chat/completions` 的是同一把，不是 `BRIDGE_ADMIN_KEY`，也不是 `XAI_API_KEY`。每次 `docker run` 都重新生成密钥时，配置里的这把也要跟着换。没带这把头，或密钥不对，`POST` / `GET` / `DELETE /mcp` 都是 401。两把都空则是 503，和 `/v1` 一样。设了池密钥之后，管理密钥开不了 `/mcp`。`/healthz` 仍然公开。stdio 不走这道鉴权，下面那份 `command` 不用加这个头。
 
-端点必须是这台机器上的 `127.0.0.1`，因为现有发布只绑了本机。全局配置会让每个反重力工作区都连同一只容器；项目之间靠 `cwd` 分开，不靠再起容器。
+端点写这台机器上的 `127.0.0.1`。`--net=host` 时进程直接听宿主机的 `0.0.0.0:<端口>`，没有 `-p` 这一层。全局配置会让每个反重力工作区都连同一只容器；项目之间靠 `cwd` 分开，不靠再起容器。
 
 不想长驻容器、只给当前目录用 stdio 时：
 
