@@ -46,6 +46,7 @@ RUN set -eu; \
 # with the 2.x TUI (Cursor's harness). Docs keep the files and do not move
 # the SuperGrok meter; sign-in does not change the plan; unify cancels it.
 # Do not run the installer: it symlinks over /usr/local/bin/grok. Download beside it.
+# The public path /usr/local/bin/grok-legacy is a wrapper. The binary is grok-legacy.bin.
 RUN set -eu; \
     ver="$(curl -fsSL https://x.ai/cli/stable | tr -d '[:space:]')"; \
     case "$(uname -m)" in \
@@ -53,10 +54,10 @@ RUN set -eu; \
       aarch64|arm64) platform="linux-aarch64" ;; \
       *) echo "unsupported arch $(uname -m)" >&2; exit 1 ;; \
     esac; \
-    curl -fsSL -o /usr/local/bin/grok-legacy "https://x.ai/cli/grok-${ver}-${platform}"; \
-    chmod 755 /usr/local/bin/grok-legacy; \
+    curl -fsSL -o /usr/local/bin/grok-legacy.bin "https://x.ai/cli/grok-${ver}-${platform}"; \
+    chmod 755 /usr/local/bin/grok-legacy.bin; \
     test -x /usr/local/bin/grok; \
-    /usr/local/bin/grok-legacy --version
+    /usr/local/bin/grok-legacy.bin --version
 
 # Debian comments this out, so getaddrinfo tries AAAA first. A blackholed AAAA
 # is reqwest "Connect: operation timed out" and it never reaches the A record.
@@ -97,7 +98,8 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /src/dist ./dist
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 COPY scripts/legacy-auth-net.sh /usr/local/bin/legacy-auth-net.sh
-RUN chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/legacy-auth-net.sh
+COPY scripts/grok-legacy-wrapper.sh /usr/local/bin/grok-legacy
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/legacy-auth-net.sh /usr/local/bin/grok-legacy
 
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

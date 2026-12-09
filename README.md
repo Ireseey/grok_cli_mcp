@@ -192,6 +192,8 @@ GROK_HOME="/home/iresee/Partition/Docker/GrokMCP/Grok/.grok" \
 
 输出里带星号的应是 `grok-4.7`。不用改 `docker run`。
 
+容器里直连 `cli-chat-proxy.grok.com` 时，IPv4 和 IPv6 都会 `Connect: operation timed out`。这只 1.0.106 已经接受 `-m grok-4.7`。`/usr/local/bin/grok-legacy` 是包装：没有 `http_proxy` / `https_proxy` 时，若 `127.0.0.1:7890` 能连上，就把它设成 HTTP 代理，再执行 `/usr/local/bin/grok-legacy.bin`。已经有代理就不动。不设置 `XAI_API_KEY`，也不换 `/usr/local/bin/grok`。
+
 底栏 `Shift+Tab` 只有四档，都能对应到同一只 CLI：
 
 | 底栏 | 传给 CLI |
